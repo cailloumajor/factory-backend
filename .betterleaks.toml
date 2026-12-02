@@ -1,0 +1,4 @@
+# Betterleaks configuration, extending the default rules.
+
+[extend]
+useDefault = true

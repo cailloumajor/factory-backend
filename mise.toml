@@ -1,0 +1,35 @@
+[tools]  # tombi: format.rules.table-keys-order = "ascending"
+"aqua:quarylabs/sqruff" = "latest"
+"aqua:taiki-e/cargo-llvm-cov" = "latest"
+betterleaks = "latest"
+cocogitto = "latest"
+editorconfig-checker = "latest"
+"github:docker/docker-language-server" = "latest"
+"github:mhersson/mpls" = "latest"
+hadolint = "latest"
+hk = "latest"
+jactionlint = "latest"
+marksman = "latest"
+node = "lts"
+"npm:bash-language-server" = "latest"
+"npm:yaml-language-server" = "latest"
+pkl = "latest"
+rumdl = "latest"
+rust = { version = "1.100.1", components = "rust-analyzer", profile = "default" }
+shellcheck = "latest"
+shfmt = "latest"
+tombi = "latest"
+typos = "latest"
+
+[tasks."test:cargo"]
+description = "Run cargo tests and generate code coverage"
+run = "cargo llvm-cov --workspace --lcov --output-path lcov.info"
+
+[tasks.lint]
+description = "Run hk lints"
+run = "hk check --all"
+
+[tasks.ci]
+description = "Run CI related tasks"
+depends = ["lint", "test:*"]
+run = "echo 'CI completed successfully'"

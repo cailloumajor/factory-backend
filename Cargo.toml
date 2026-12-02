@@ -1,0 +1,21 @@
+[package]
+name = "factory-backend"
+version = "0.1.0"
+edition = "2024"
+description = "HTTP backend for factory needs"
+publish = false
+
+[dependencies]
+anyhow = "1.0.105"
+axum = "0.8.9"
+clap = { version = "4.6.10", features = ["derive", "env"] }
+futures-util = "0.3.34"
+strum = { version = "0.28.0", features = ["derive"] }
+tokio = { version = "1.54.1", features = ["macros", "net", "rt-multi-thread", "signal"] }
+tokio-stream = { version = "0.1.19", features = ["signal"] }
+tokio-util = "0.7.20"
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+
+[dev-dependencies]
+tower = { version = "0.5.3", features = ["util"] }

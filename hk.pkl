@@ -1,0 +1,57 @@
+amends "package://github.com/jdx/hk/releases/download/v2.11.0/hk@2.11.0#/Config.pkl"
+
+import "package://github.com/jdx/hk/releases/download/v2.11.0/hk@2.11.0#/Builtins.pkl"
+
+steps {
+  ["betterleaks"] = (Builtins.betterleaks) {
+    // Files are passed as targets, so the configuration is not found relative to them.
+    env { ["BETTERLEAKS_CONFIG"] = ".betterleaks.toml" }
+  }
+  ["cargo-clippy"] = Builtins.cargo_clippy
+  ["cargo-doc"] {
+    glob = "**/*.rs"
+    workspace_indicator = "Cargo.toml"
+    // Warnings (e.g. broken intra-doc links) are turned into errors by CARGO_BUILD_WARNINGS below.
+    check =
+      "cargo doc --manifest-path {{workspace_indicator}} --no-deps --document-private-items --quiet"
+  }
+  ["cargo-fmt"] = Builtins.cargo_fmt
+  // Terms of a denylist kept outside the repository, see the script.
+  ["denylist"] {
+    types = List("text")
+    check = "scripts/check-denylist {{files}}"
+    exclude = ".mise/locks/**"
+  }
+  ["editorconfig-checker"] = Builtins.editorconfig_checker
+  ["hadolint"] = Builtins.hadolint
+  ["jactionlint"] = Builtins.jactionlint
+  ["pkl"] = Builtins.pkl
+  ["pkl-format"] = Builtins.pkl_format
+  ["rumdl"] = Builtins.rumdl
+  ["shellcheck"] = (Builtins.shellcheck) {
+    match_any =
+      List(
+        new FileSelector { glob = List("**/*.sh", "**/*.bash", "**/*.bats") },
+        new FileSelector { types = List("sh", "bash") },
+      )
+  }
+  ["tombi"] = Builtins.tombi
+  ["typos"] = Builtins.typos
+}
+
+env {
+  ["CARGO_BUILD_WARNINGS"] = "deny"
+}
+
+exclude = "CHANGELOG.md"
+
+hooks {
+  ["commit-msg"] {
+    steps {
+      ["cocogitto-commit-msg"] = Builtins.cocogitto_commit_msg
+      ["denylist-commit-msg"] {
+        check = "scripts/check-denylist {{commit_msg_file}}"
+      }
+    }
+  }
+}

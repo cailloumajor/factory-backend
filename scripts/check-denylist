@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Fails if the given files contain terms of a denylist kept outside the
+# repository (company names, internal domains, IP ranges, site names...).
+#
+# The denylist holds one extended regular expression per line, matched
+# case-insensitively; blank lines and lines starting with `#` are ignored.
+# Its path is taken from LEAK_DENYLIST, defaulting to
+# ${XDG_CONFIG_HOME:-~/.config}/leak-denylist/patterns. The check is skipped
+# with a warning if the file doesn't exist (e.g. in CI).
+
+set -euo pipefail
+
+denylist=${LEAK_DENYLIST:-${XDG_CONFIG_HOME:-$HOME/.config}/leak-denylist/patterns}
+
+if [[ ! -r $denylist ]]; then
+    echo "warning: denylist $denylist not found, check skipped" >&2
+    exit 0
+fi
+
+patterns=$(grep -vE '^[[:space:]]*(#|$)' "$denylist" || true)
+if [[ -z $patterns ]]; then
+    exit 0
+fi
+
+status=0
+grep --ignore-case --line-number --with-filename --extended-regexp \
+    --file=<(printf '%s\n' "$patterns") -- "$@" || status=$?
+
+case $status in
+    0)
+        echo "error: denylisted terms found" >&2
+        exit 1
+        ;;
+    1) exit 0 ;;
+    *) exit "$status" ;;
+esac

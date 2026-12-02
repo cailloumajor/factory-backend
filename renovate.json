@@ -1,0 +1,50 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigestsToSemver"],
+  "ignorePaths": [
+    "**/node_modules/**",
+    "**/bower_components/**",
+    "**/vendor/**",
+    "**/examples/**",
+    "**/__tests__/**",
+    "**/test/**",
+    "**/__fixtures__/**",
+    ".mise/locks/**"
+  ],
+  "automergeType": "branch",
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": ["* 0-4 * * *"],
+    "automerge": true
+  },
+  "semanticCommits": "enabled",
+  "minimumReleaseAge": "3 days",
+  "packageRules": [
+    {
+      "matchDepNames": ["rust"],
+      "matchManagers": ["mise"],
+      "semanticCommitType": "fix"
+    },
+    {
+      "description": "Disable patch update PRs for Cargo dependencies (in favor of lock file maintenance)",
+      "matchManagers": ["cargo"],
+      "matchUpdateTypes": ["patch"],
+      "enabled": false
+    },
+    {
+      "matchDepTypes": ["dev-dependencies"],
+      "automerge": true
+    },
+    {
+      "description": "Do not require Minimum Release Age for update types that are controlled by the package manager",
+      "matchUpdateTypes": ["lockFileMaintenance"],
+      "minimumReleaseAge": null
+    },
+    {
+      "description": "Disable update PRs (in favor of lock file maintenance) for mise tools with requested version being latest or lts",
+      "matchDepTypes": ["tools"],
+      "matchCurrentValue": "@(latest|lts)",
+      "enabled": false
+    }
+  ]
+}

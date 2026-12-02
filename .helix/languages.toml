@@ -1,0 +1,36 @@
+[[language]]
+name = "bash"
+auto-format = true
+file-types = ["sh", "bash", "bats"]
+
+[[language]]
+name = "markdown"
+auto-format = true
+language-servers = ["marksman", "rumdl", "mpls"]
+formatter = { command = "rumdl", args = ["check", "--fix", "--stdin"] }
+
+[[language]]
+name = "pkl"
+auto-format = true
+
+[[language]]
+name = "sql"
+language-servers = ["sqruff"]
+
+[language-server.mpls]
+command = "mpls"
+args = ["--enable-emoji", "--full-sync"]
+
+[language-server.rumdl]
+command = "rumdl"
+args = ["server"]
+
+[language-server.rust-analyzer.config]
+check.command = "clippy"
+imports.granularity.enforce = true
+imports.granularity.group = "module"
+imports.prefix = "self"
+
+[language-server.sqruff]
+command = "sqruff"
+args = ["lsp"]
