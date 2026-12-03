@@ -9,6 +9,7 @@ use tracing_subscriber::EnvFilter;
 
 use self::signals::spawn_signals_handler;
 
+mod auth;
 mod routes;
 mod signals;
 
@@ -29,17 +30,17 @@ async fn main() -> anyhow::Result<()> {
 
     let args = Args::parse();
 
-    let listener = TcpListener::bind(args.listen)
-        .await
-        .with_context(|| format!("failed to listen on {}", args.listen))?;
-    info!(address = %args.listen, "listening");
-
     let shutdown_token = CancellationToken::new();
 
     spawn_signals_handler(shutdown_token.clone())
         .context("Failed to start signals handling task")?;
 
-    axum::serve(listener, routes::router())
+    let listener = TcpListener::bind(args.listen)
+        .await
+        .with_context(|| format!("failed to listen on {}", args.listen))?;
+    info!(address = %args.listen, "listening");
+
+    axum::serve(listener, routes::app())
         .with_graceful_shutdown(shutdown_token.cancelled_owned())
         .await
         .context("server error")?;
