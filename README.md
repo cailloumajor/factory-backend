@@ -12,6 +12,10 @@ in ClickHouse.
 Logging is configured with the `RUST_LOG` environment variable
 (e.g. `RUST_LOG=info`).
 
+SSO authentication (`/auth/sso`) uses SPNEGO, with the service keytab read
+from the `KRB5_KTNAME` environment variable. See [docs/spnego.md](docs/spnego.md)
+for the Active Directory, host and client setup.
+
 ## Routes
 
 | Method | Path      | Description                         |

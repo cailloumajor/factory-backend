@@ -2,13 +2,17 @@ use std::collections::HashSet;
 
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing;
+use axum::{Extension, routing};
 use axum::{Json, Router};
 use axum_extra::response::InternalServerError;
 use serde::{Deserialize, Serialize};
 use tower_sessions::Session;
 use tower_sessions::session::Error as SessionError;
 use tracing::instrument;
+
+use self::spnego::Principal;
+
+mod spnego;
 
 /// Key for the user in the session.
 const USER_KEY: &str = "user";
@@ -57,8 +61,17 @@ async fn me(session: Session) -> Response {
     }
 }
 
+/// SSO with SPNEGO authentication request handler.
+#[instrument(name = "auth_sso_handler", skip_all)]
+async fn sso(Extension(Principal(_name)): Extension<Principal>, _session: Session) -> Response {
+    // TODO: roles resolution + session
+    StatusCode::IM_A_TEAPOT.into_response()
+}
+
 pub(crate) fn router() -> Router {
-    Router::new().route("/me", routing::get(me))
+    Router::new()
+        .route("/me", routing::get(me))
+        .route("/sso", spnego::protect(routing::get(sso)))
 }
 
 #[cfg(test)]
@@ -176,5 +189,9 @@ mod tests {
 
             assert!(res.status().is_server_error());
         }
+    }
+
+    mod sso_handler {
+        use super::*;
     }
 }
