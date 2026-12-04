@@ -12,6 +12,10 @@ in ClickHouse.
 Logging is configured with the `RUST_LOG` environment variable
 (e.g. `RUST_LOG=info`).
 
+SSO authentication (`/auth/sso`) uses SPNEGO, with the service keytab read
+from the `KRB5_KTNAME` environment variable. See [docs/spnego.md](docs/spnego.md)
+for the Active Directory, host and client setup.
+
 ## Routes
 
 | Method | Path      | Description                         |
@@ -30,3 +34,25 @@ hk install
 
 The pre-commit and commit-msg hooks check for terms of a denylist kept outside
 the repository, see `scripts/check-denylist`.
+
+### GSSAPI build dependencies
+
+Before running `cargo build` on Linux, install the MIT Kerberos development
+files and `libclang`. The `libgssapi-sys` crate uses `bindgen` and `libclang`
+to generate Rust bindings from the GSSAPI headers.
+
+Debian/Ubuntu:
+
+```console
+sudo apt install libkrb5-dev libclang-dev
+```
+
+RHEL/Fedora:
+
+```console
+sudo dnf install krb5-devel clang-devel
+```
+
+For native builds, `libgssapi-sys` can use `pkg-config` to locate GSSAPI.
+If detection fails or `pkg-config` is unavailable, the build script
+searches for the library itself.

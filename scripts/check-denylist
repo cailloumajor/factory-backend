@@ -4,6 +4,9 @@
 #
 # The denylist holds one extended regular expression per line, matched
 # case-insensitively; blank lines and lines starting with `#` are ignored.
+# Patterns match anywhere in a line; to match a whole word only, wrap it in
+# `\b` (e.g. `\bacme\b` matches `acme.com` and `acme-corp` but not
+# `acmetools`, nor `acme_corp` since `_` is a word character).
 # Its path is taken from LEAK_DENYLIST, defaulting to
 # ${XDG_CONFIG_HOME:-~/.config}/leak-denylist/patterns. The check is skipped
 # with a warning if the file doesn't exist (e.g. in CI).

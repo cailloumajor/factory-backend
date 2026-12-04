@@ -9,8 +9,10 @@ publish = false
 anyhow = "1.0.105"
 axum = "0.8.9"
 axum-extra = { version = "0.12.6", features = ["error-response", "typed-header"] }
+base64 = "0.23.1"
 clap = { version = "4.6.10", features = ["derive", "env"] }
 futures-util = "0.3.34"
+libgssapi = "0.11.0"
 serde = { version = "1.0.229", features = ["derive"] }
 strum = { version = "0.28.0", features = ["derive"] }
 tokio = { version = "1.54.1", features = ["macros", "net", "rt-multi-thread", "signal"] }
