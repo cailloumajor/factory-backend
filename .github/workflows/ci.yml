@@ -33,10 +33,12 @@ jobs:
     name: Tests and code quality
     permissions:
       contents: read
+      security-events: write
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: pre_job
-    if: needs.pre_job.outputs.should_skip != 'true'
+    # Code scanning needs a separate analysis for the default branch.
+    if: github.ref == 'refs/heads/main' || needs.pre_job.outputs.should_skip != 'true'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -44,8 +46,11 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
       - name: Ensure Rust toolchain and components are installed
+        id: rust-toolchain
         run: mise install --force rust
       - name: Run CI task
+        id: ci-task
+        if: needs.pre_job.outputs.should_skip != 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
           HK_FAIL_FAST: true
@@ -53,12 +58,39 @@ jobs:
         run: mise run ci
       - name: Upload lint task output
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
+        if: failure() && steps.ci-task.outcome == 'failure'
         with:
           name: lint-task-results
           path: ${{ runner.temp }}/hk/output.log
           archive: false
+      - name: Generate cargo-deny SARIF
+        id: cargo-deny-sarif
+        # Generate the report even if tests or lints fail, or if the CI task
+        # is skipped on main after a successful run with identical content.
+        # In both cases cargo-deny still needs the Rust toolchain.
+        if: ${{ !cancelled() && steps.rust-toolchain.outcome == 'success' }}
+        run: |
+          report="$RUNNER_TEMP/cargo-deny.sarif"
+          # hk enforces the dependency policy. This step publishes its findings.
+          mise exec -- cargo deny --locked --format sarif check > "$report" || {
+            status=$?
+            if [ ! -s "$report" ]; then
+              exit "$status"
+            fi
+          }
+          if [ ! -s "$report" ]; then
+            echo "::error::cargo-deny produced no SARIF report"
+            exit 1
+          fi
+          echo "report=$report" >> "$GITHUB_OUTPUT"
+      - name: Upload cargo-deny SARIF to code scanning
+        if: ${{ !cancelled() && steps.cargo-deny-sarif.outputs.report != '' }}
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: ${{ steps.cargo-deny-sarif.outputs.report }}
+          category: cargo-deny
       - name: Upload coverage reports to Codecov
+        if: steps.ci-task.outcome == 'success'
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}

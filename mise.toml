@@ -2,6 +2,7 @@
 "aqua:quarylabs/sqruff" = "latest"
 "aqua:taiki-e/cargo-llvm-cov" = "latest"
 betterleaks = "latest"
+cargo-deny = "latest"
 cocogitto = "latest"
 editorconfig-checker = "latest"
 "github:docker/docker-language-server" = "latest"

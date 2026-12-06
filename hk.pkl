@@ -8,6 +8,11 @@ steps {
     env { ["BETTERLEAKS_CONFIG"] = ".betterleaks.toml" }
   }
   ["cargo-clippy"] = Builtins.cargo_clippy
+  ["cargo-deny"] = (Builtins.cargo_deny) {
+    check = (Builtins.cargo_deny.check) {
+      command = "cargo-deny --log-level error --locked --workspace check"
+    }
+  }
   ["cargo-doc"] {
     glob = "**/*.rs"
     workspace_indicator = "Cargo.toml"
