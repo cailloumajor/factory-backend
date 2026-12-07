@@ -1,11 +1,13 @@
 use std::collections::HashSet;
 
-use axum::http::StatusCode;
+use axum::http::header::CACHE_CONTROL;
+use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, routing};
 use axum::{Json, Router};
 use axum_extra::response::InternalServerError;
 use serde::{Deserialize, Serialize};
+use tower_http::set_header::SetResponseHeaderLayer;
 use tower_sessions::Session;
 use tower_sessions::session::Error as SessionError;
 use tracing::instrument;
@@ -69,9 +71,14 @@ async fn sso(Extension(Principal(_name)): Extension<Principal>, _session: Sessio
 }
 
 pub(crate) fn router() -> Router {
+    // Middleware setting `Cache-Control` header for authentication routes.
+    let auth_cache_control =
+        SetResponseHeaderLayer::overriding(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+
     Router::new()
         .route("/me", routing::get(me))
         .route("/sso", spnego::protect(routing::get(sso)))
+        .layer(auth_cache_control)
 }
 
 #[cfg(test)]
