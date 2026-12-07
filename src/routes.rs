@@ -1,32 +1,15 @@
 //! HTTP routes of the backend.
 
-use axum::extract::Request;
-use axum::http::StatusCode;
+use axum::Router;
 use axum::http::header::CACHE_CONTROL;
-use axum::middleware::Next;
-use axum::response::IntoResponse;
+use axum::http::{HeaderValue, StatusCode};
 use axum::routing;
-use axum::{Router, middleware};
-use axum_extra::TypedHeader;
-use axum_extra::headers::CacheControl;
+use tower_http::set_header::SetResponseHeaderLayer;
 use tower_sessions::cookie::time::Duration;
 use tower_sessions::{Expiry, SessionManagerLayer};
 use tower_sessions_moka_store::MokaStore;
 
 use crate::auth;
-
-/// Middleware setting default value of `Cache-Control` header.
-///
-/// Overriding this header is always possible in handlers.
-async fn default_cache_control(req: Request, next: Next) -> impl IntoResponse {
-    let resp = next.run(req).await;
-
-    let header_not_set = !resp.headers().contains_key(CACHE_CONTROL);
-    let cache_control =
-        header_not_set.then(|| TypedHeader(CacheControl::new().with_no_cache().with_private()));
-
-    (cache_control, resp)
-}
 
 /// Builds the router serving all routes.
 pub(crate) fn app() -> Router {
@@ -34,12 +17,18 @@ pub(crate) fn app() -> Router {
     let session_layer = SessionManagerLayer::new(moka_store)
         .with_expiry(Expiry::OnInactivity(Duration::hours(8)))
         .with_always_save(true);
+    // Middleware setting default value of `Cache-Control` header.
+    // Overriding this header is always possible in handlers.
+    let default_cache_control = SetResponseHeaderLayer::if_not_present(
+        CACHE_CONTROL,
+        HeaderValue::from_static("no-cache, private"),
+    );
 
     Router::new()
         .route("/health", routing::get(health))
         .nest("/auth", auth::router())
         .layer(session_layer)
-        .layer(middleware::from_fn(default_cache_control))
+        .layer(default_cache_control)
 }
 
 /// Liveness probe.
