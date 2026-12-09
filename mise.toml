@@ -3,10 +3,12 @@
 "aqua:taiki-e/cargo-llvm-cov" = "latest"
 betterleaks = "latest"
 cargo-deny = "latest"
+clickhouse = "26.11"
 cocogitto = "latest"
 editorconfig-checker = "latest"
 "github:docker/docker-language-server" = "latest"
 "github:mhersson/mpls" = "latest"
+gomigrate = "latest"
 hadolint = "latest"
 hk = "latest"
 jactionlint = "latest"
@@ -22,6 +24,57 @@ shfmt = "latest"
 tombi = "latest"
 typos = "latest"
 
+[daemons.clickhouse-dev]
+init = [
+  'export CLICKHOUSE_CONFIG="$PWD/clickhouse/server.xml"',
+  "mkdir -p .clickhouse/dev",
+  "cd .clickhouse/dev",
+]
+ports.http = { auto = true, base = 18123 }
+ports.https = { auto = true, base = 18443 }
+ports.tcp = { auto = true, base = 19000 }
+run = '''
+exec clickhouse server --config-file="$CLICKHOUSE_CONFIG" -- \
+  --http_port="$CLICKHOUSE_DEV_HTTP_PORT" \
+  --tcp_port="$CLICKHOUSE_DEV_TCP_PORT" \
+  --https_port="$CLICKHOUSE_DEV_HTTPS_PORT"
+'''
+ready_cmd = 'clickhouse client --host 127.0.0.1 --port "$CLICKHOUSE_DEV_TCP_PORT" --query "SELECT 1"'
+
+[daemons.clickhouse-integration]
+init = [
+  'export CLICKHOUSE_CONFIG="$PWD/clickhouse/server.xml"',
+  "mkdir -p .clickhouse/integration",
+  "cd .clickhouse/integration",
+]
+ports.http = { auto = true, base = 28123 }
+ports.tcp = { auto = true, base = 29000 }
+run = '''
+exec clickhouse server --config-file="$CLICKHOUSE_CONFIG" -- \
+  --http_port="$CLICKHOUSE_INTEGRATION_HTTP_PORT" \
+  --tcp_port="$CLICKHOUSE_INTEGRATION_TCP_PORT"
+'''
+ready_cmd = 'clickhouse client --host 127.0.0.1 --port "$CLICKHOUSE_INTEGRATION_TCP_PORT" --query "SELECT 1"'
+
+[env]
+DATABASE_NAME = "factory_dev"
+
+[tasks."db:client"]
+description = "Start a client to the local ClickHouse database"
+daemons = ["clickhouse-dev"]
+run = 'clickhouse client --host 127.0.0.1 --port "$CLICKHOUSE_DEV_TCP_PORT" --database "$DATABASE_NAME"'
+
+[tasks."db:migrate"]
+description = "Apply the migrations to the local ClickHouse database"
+daemons = ["clickhouse-dev"]
+run = '''
+clickhouse client --host 127.0.0.1 --port "$CLICKHOUSE_DEV_TCP_PORT" \
+  --query "CREATE DATABASE IF NOT EXISTS \`$DATABASE_NAME\`"
+migrate -path migrations \
+  -database "clickhouse://127.0.0.1:$CLICKHOUSE_DEV_TCP_PORT?username=default&database=$DATABASE_NAME" \
+  up
+'''
+
 [tasks."test:cargo"]
 description = "Run cargo tests and generate code coverage"
 run = "cargo llvm-cov --workspace --lcov --output-path lcov.info"
@@ -34,3 +87,6 @@ run = "hk check --all"
 description = "Run CI related tasks"
 depends = ["lint", "test:*"]
 run = "echo 'CI completed successfully'"
+
+[settings]
+experimental = true

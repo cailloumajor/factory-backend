@@ -8,5 +8,8 @@ lcov.info
 mise.local.toml
 mise.local.lock
 
+# Local ClickHouse data
+.clickhouse/
+
 # Development files
 /dev/
