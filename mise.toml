@@ -3,10 +3,12 @@
 "aqua:taiki-e/cargo-llvm-cov" = "latest"
 betterleaks = "latest"
 cargo-deny = "latest"
+clickhouse = "26.11"
 cocogitto = "latest"
 editorconfig-checker = "latest"
 "github:docker/docker-language-server" = "latest"
 "github:mhersson/mpls" = "latest"
+gomigrate = "latest"
 hadolint = "latest"
 hk = "latest"
 jactionlint = "latest"
@@ -22,6 +24,26 @@ shfmt = "latest"
 tombi = "latest"
 typos = "latest"
 
+[daemons.clickhouse-dev]
+init = [
+  'export CLICKHOUSE_CONFIG="$PWD/clickhouse/server.xml"',
+  "mkdir -p .clickhouse/dev",
+  "cd .clickhouse/dev",
+]
+port = { expect = [8123, 9000, 8443], bump = true }
+run = 'exec clickhouse server --config-file="$CLICKHOUSE_CONFIG"'
+ready_cmd = "clickhouse client --host 127.0.0.1 --port \"$PORT1\" --query 'SELECT 1'"
+
+[daemons.clickhouse-integration]
+init = [
+  'export CLICKHOUSE_CONFIG="$PWD/clickhouse/server.xml"',
+  "mkdir -p .clickhouse/integration",
+  "cd .clickhouse/integration",
+]
+port = { expect = [8123, 9000], bump = true }
+run = 'exec clickhouse server --config-file="$CLICKHOUSE_CONFIG"'
+ready_cmd = "clickhouse client --host 127.0.0.1 --port \"$PORT1\" --query 'SELECT 1'"
+
 [tasks."test:cargo"]
 description = "Run cargo tests and generate code coverage"
 run = "cargo llvm-cov --workspace --lcov --output-path lcov.info"
@@ -34,3 +56,6 @@ run = "hk check --all"
 description = "Run CI related tasks"
 depends = ["lint", "test:*"]
 run = "echo 'CI completed successfully'"
+
+[settings]
+experimental = true

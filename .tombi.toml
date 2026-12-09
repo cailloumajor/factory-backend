@@ -1,2 +1,8 @@
 [format.rules]
 line-width = 100
+
+# Validate the Pitchfork port syntax accepted by mise for these two daemons.
+[[schemas]]
+root = "daemons.*.port"
+path = "schema/pitchfork-port.schema.json"
+include = ["mise.toml"]
