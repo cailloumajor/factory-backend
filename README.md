@@ -32,6 +32,10 @@ mise install
 hk install
 ```
 
+A local ClickHouse server runs as the `clickhouse-dev` mise daemon. Create the
+local database and apply the [migrations](migrations) with
+`mise run db:migrate`.
+
 The pre-commit and commit-msg hooks check for terms of a denylist kept outside
 the repository, see `scripts/check-denylist`.
 

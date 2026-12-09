@@ -19,7 +19,35 @@
   },
   "semanticCommits": "enabled",
   "minimumReleaseAge": "3 days",
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Use ClickHouse Docker tags to update the release series in mise.toml alongside Docker Compose. The native mise manager cannot look up ClickHouse through vfox, and lock file maintenance handles patch releases.",
+      "managerFilePatterns": ["/^mise\\.toml$/"],
+      "matchStrings": [
+        "(?:^|\\r?\\n)clickhouse[ \\t]*=[ \\t]*\"(?<currentValue>\\d+\\.\\d+)\""
+      ],
+      "depNameTemplate": "clickhouse/clickhouse-server",
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "docker"
+    }
+  ],
   "packageRules": [
+    {
+      "description": "Update the ClickHouse version of the integration tests (mise) and of the package tests (Docker image) together",
+      "matchManagers": ["custom.regex", "docker-compose"],
+      "matchPackageNames": ["clickhouse/clickhouse-server"],
+      "allowedVersions": "/^\\d+\\.\\d+$/",
+      "minimumReleaseAge": null,
+      "commitMessageTopic": "ClickHouse",
+      "groupName": "ClickHouse"
+    },
+    {
+      "description": "Update the clickhouse crate together with its HTTP stack crates, whose versions must match the ones it uses for the custom HTTP client to implement its HttpClient trait",
+      "matchManagers": ["cargo"],
+      "matchPackageNames": ["clickhouse", "hyper-rustls", "hyper-util", "rustls"],
+      "groupName": "clickhouse crate HTTP stack"
+    },
     {
       "matchDepNames": ["rust"],
       "matchManagers": ["mise"],
