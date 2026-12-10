@@ -1,0 +1,87 @@
+name: Refresh ClickHouse mise lock
+
+on:
+  push:
+    branches:
+      - renovate/clickhouse
+    paths:
+      - mise.toml
+      - tests/package/compose.yaml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: renovate-clickhouse-lock
+  cancel-in-progress: true
+
+jobs:
+  refresh-lock:
+    if: github.actor == 'renovate[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check that mise and Compose use the same series
+        id: series
+        run: |
+          mise_series=$(sed -nE 's/^clickhouse = "([0-9]+\.[0-9]+)"$/\1/p' mise.toml)
+          compose_series=$(sed -nE 's/^[[:space:]]*image: clickhouse\/clickhouse-server:([0-9]+\.[0-9]+)$/\1/p' tests/package/compose.yaml)
+          if [[ -z "$mise_series" || "$mise_series" != "$compose_series" ]]; then
+            echo "::error::ClickHouse series in mise and Compose must match"
+            exit 1
+          fi
+          echo "value=$mise_series" >> "$GITHUB_OUTPUT"
+
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          install: false
+          cache: false
+          env: false
+
+      - name: Refresh the ClickHouse lock
+        id: lock
+        env:
+          CLICKHOUSE_SERIES: ${{ steps.series.outputs.value }}
+        run: |
+          mise lock clickhouse
+          python3 - <<'PY'
+          import os
+          import tomllib
+
+          series = os.environ["CLICKHOUSE_SERIES"]
+          with open("mise.lock", "rb") as lockfile:
+              entries = tomllib.load(lockfile)["tools"].get("clickhouse", [])
+          if not any(
+              series in entry.get("specifiers", [])
+              and entry["version"].startswith(f"{series}.")
+              for entry in entries
+          ):
+              raise SystemExit(f"mise.lock does not contain ClickHouse {series}")
+          PY
+          if ! git diff --quiet -- mise.lock; then
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app-token
+        if: steps.lock.outputs.changed == 'true'
+        with:
+          client-id: ${{ vars.LOCKFILE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.LOCKFILE_APP_PRIVATE_KEY }}
+          permission-contents: write
+
+      - name: Commit and push the lockfile
+        if: steps.lock.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          gh auth setup-git
+          git add -- mise.lock
+          git -c user.name='ClickHouse lockfile bot' \
+            -c user.email='clickhouse-lockfile-bot@users.noreply.github.com' \
+            commit -m 'chore(deps): refresh ClickHouse mise lock'
+          git push origin HEAD:refs/heads/renovate/clickhouse
