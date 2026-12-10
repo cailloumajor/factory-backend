@@ -1,5 +1,8 @@
 use std::collections::HashSet;
+use std::sync::Arc;
 
+use arc_swap::ArcSwap;
+use axum::extract::{FromRef, State};
 use axum::http::header::CACHE_CONTROL;
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -7,28 +10,33 @@ use axum::{Extension, routing};
 use axum::{Json, Router};
 use axum_extra::response::InternalServerError;
 use serde::{Deserialize, Serialize};
+use serde_repr::{Deserialize_repr, Serialize_repr};
 use tower_http::set_header::SetResponseHeaderLayer;
 use tower_sessions::Session;
 use tower_sessions::session::Error as SessionError;
 use tracing::instrument;
 
+pub(crate) use self::ldap::{LdapConfig, LdapSnapshot, spawn_ldap_task};
 use self::spnego::Principal;
 
+mod db;
+mod ldap;
 mod spnego;
 
 /// Key for the user in the session.
 const USER_KEY: &str = "user";
 
 /// Valid user roles for this application.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize_repr, Deserialize_repr)]
+#[repr(i8)]
 enum Role {
-    Operator,
-    LineLeader,
-    Supervisor,
-    Maintenance,
-    Quality,
-    Admin,
+    Operator = 1,
+    LineLeader = 2,
+    Supervisor = 3,
+    AreaManager = 4,
+    Maintenance = 5,
+    Quality = 6,
+    Admin = 7,
 }
 
 /// Authentication method.
@@ -65,12 +73,48 @@ async fn me(session: Session) -> Response {
 
 /// SSO with SPNEGO authentication request handler.
 #[instrument(name = "auth_sso_handler", skip_all)]
-async fn sso(Extension(Principal(_name)): Extension<Principal>, _session: Session) -> Response {
+async fn sso(
+    // Populated by SPNEGO middleware.
+    Extension(Principal(name)): Extension<Principal>,
+    State(auth): State<AuthState>,
+    _session: Session,
+) -> Response {
+    let ldap_users = auth.ldap_users.load();
+
+    if ldap_users.is_stale() {
+        let response = (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "SSO auth is temporarily unavailable (stale users snapshot)",
+        );
+        return response.into_response();
+    }
+
+    let Some(ldap_user) = ldap_users.get_user_by_principal(&name) else {
+        return StatusCode::FORBIDDEN.into_response();
+    };
+
     // TODO: roles resolution + session
-    StatusCode::IM_A_TEAPOT.into_response()
+    format!("{ldap_user:?}").into_response()
 }
 
-pub(crate) fn router() -> Router {
+/// Shared state for authentification routes.
+#[derive(Clone)]
+pub(super) struct AuthState {
+    ldap_users: Arc<ArcSwap<LdapSnapshot>>,
+}
+
+impl AuthState {
+    /// Create new authentication state.
+    pub(crate) fn new(ldap_users: Arc<ArcSwap<LdapSnapshot>>) -> Self {
+        Self { ldap_users }
+    }
+}
+
+pub(crate) fn router<S>() -> Router<S>
+where
+    S: Clone + Send + Sync + 'static,
+    AuthState: FromRef<S>,
+{
     // Middleware setting `Cache-Control` header for authentication routes.
     let auth_cache_control =
         SetResponseHeaderLayer::overriding(CACHE_CONTROL, HeaderValue::from_static("no-store"));
