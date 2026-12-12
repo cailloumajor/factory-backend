@@ -81,7 +81,7 @@ jobs:
         run: |
           gh auth setup-git
           git add -- mise.lock
-          git -c user.name='ClickHouse lockfile bot' \
-            -c user.email='clickhouse-lockfile-bot@users.noreply.github.com' \
+          git -c user.name='cailloumajor-lockfile-bot[bot]' \
+            -c user.email='365617318+cailloumajor-lockfile-bot[bot]@users.noreply.github.com' \
             commit -m 'chore(deps): refresh ClickHouse mise lock'
           git push origin HEAD:refs/heads/renovate/clickhouse
