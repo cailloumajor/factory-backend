@@ -12,6 +12,12 @@ in ClickHouse.
 Logging is configured with the `RUST_LOG` environment variable
 (e.g. `RUST_LOG=info`).
 
+Data is stored in ClickHouse, reached over HTTPS with a TLS client
+certificate. It is configured with `DATABASE_URL`, `DATABASE_NAME`,
+`DATABASE_USER`, `DATABASE_CA_FILE`, `DATABASE_CERT_FILE` and
+`DATABASE_KEY_FILE`. See [docs/clickhouse.md](docs/clickhouse.md) for the
+preparation of the database, the ClickHouse user, and the migrations.
+
 SSO authentication (`/auth/sso`) uses SPNEGO, with the service keytab read
 from the `KRB5_KTNAME` environment variable. See [docs/spnego.md](docs/spnego.md)
 for the Active Directory, host and client setup.
@@ -32,9 +38,9 @@ mise install
 hk install
 ```
 
-A local ClickHouse server runs as the `clickhouse-dev` mise daemon. Create the
-local database and apply the [migrations](migrations) with
-`mise run db:migrate`.
+A local ClickHouse server runs as a mise daemon. Create the local database and
+apply the migrations with `mise run db:migrate`, see
+[docs/clickhouse.md](docs/clickhouse.md#local-development).
 
 The pre-commit and commit-msg hooks check for terms of a denylist kept outside
 the repository, see `scripts/check-denylist`.
