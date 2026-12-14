@@ -58,6 +58,7 @@ ready_cmd = 'clickhouse client --host 127.0.0.1 --port "$CLICKHOUSE_INTEGRATION_
 
 [env]
 DATABASE_NAME = "factory_dev"
+DATABASE_URL = "https://127.0.0.1:{{ env.CLICKHOUSE_DEV_HTTPS_PORT }}"
 
 [tasks."db:client"]
 description = "Start a client to the local ClickHouse database"

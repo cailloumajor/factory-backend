@@ -7,9 +7,11 @@ use tokio_util::sync::CancellationToken;
 use tracing::info;
 use tracing_subscriber::EnvFilter;
 
+use self::db::{Database, DatabaseConfig, DatabaseTlsConfig};
 use self::signals::spawn_signals_handler;
 
 mod auth;
+mod db;
 mod routes;
 mod signals;
 
@@ -20,6 +22,12 @@ struct Args {
     /// Socket address to listen on.
     #[arg(long, env = "FACTORY_BACKEND_LISTEN", default_value = "127.0.0.1:8080")]
     listen: SocketAddr,
+
+    #[command(flatten)]
+    db: DatabaseConfig,
+
+    #[command(flatten)]
+    db_tls: DatabaseTlsConfig,
 }
 
 #[tokio::main]
@@ -29,6 +37,9 @@ async fn main() -> anyhow::Result<()> {
         .init();
 
     let args = Args::parse();
+
+    let _db = Database::from_config(args.db, args.db_tls)
+        .context("Failed to initialize database client")?;
 
     let shutdown_token = CancellationToken::new();
 
