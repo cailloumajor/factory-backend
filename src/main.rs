@@ -7,7 +7,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::info;
 use tracing_subscriber::EnvFilter;
 
-use self::db::{Database, DatabaseConfig, DatabaseTlsConfig};
+use self::db::{Database, DatabaseConfig, DatabaseTlsConfig, check_migrations};
 use self::signals::spawn_signals_handler;
 
 mod auth;
@@ -38,8 +38,10 @@ async fn main() -> anyhow::Result<()> {
 
     let args = Args::parse();
 
-    let _db = Database::from_config(args.db, args.db_tls)
+    let db = Database::from_config(args.db, args.db_tls)
         .context("Failed to initialize database client")?;
+
+    check_migrations(&db.client()).await?;
 
     let shutdown_token = CancellationToken::new();
 
