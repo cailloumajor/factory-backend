@@ -20,7 +20,10 @@ CREATE TABLE users
 
     line_ids Array(LowCardinality(String)),
 
-    updated_at DateTime64(6, 'UTC') DEFAULT now64(6)
+    updated_at DateTime64(6, 'UTC') DEFAULT now64(6),
+    updated_by LowCardinality(String),
+
+    CONSTRAINT updated_by_not_empty CHECK updated_by != ''
 )
 ENGINE = MergeTree
 ORDER BY (employee_id, updated_at);

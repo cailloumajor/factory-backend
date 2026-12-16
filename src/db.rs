@@ -143,6 +143,16 @@ impl Database {
     }
 }
 
+#[cfg(test)]
+impl Database {
+    /// Create a [`Database`] wrapping provided client, without TLS reload.
+    pub(crate) fn from_client(client: Client) -> Self {
+        Self {
+            client: Arc::new(ArcSwap::from_pointee(client)),
+        }
+    }
+}
+
 /// Public TLS certificates used to detect changes in the client identity
 /// or trusted CA.
 ///

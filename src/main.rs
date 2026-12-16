@@ -7,6 +7,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::info;
 use tracing_subscriber::EnvFilter;
 
+use self::auth::AuthConfig;
 use self::db::{Database, DatabaseConfig, DatabaseTlsConfig, check_migrations};
 use self::signals::spawn_signals_handler;
 
@@ -14,6 +15,8 @@ mod auth;
 mod db;
 mod routes;
 mod signals;
+#[cfg(test)]
+mod test_support;
 
 /// HTTP backend for factory needs.
 #[derive(Parser)]
@@ -28,6 +31,9 @@ struct Args {
 
     #[command(flatten)]
     db_tls: DatabaseTlsConfig,
+
+    #[command(flatten)]
+    auth: AuthConfig,
 }
 
 #[tokio::main]
@@ -48,17 +54,21 @@ async fn main() -> anyhow::Result<()> {
     spawn_signals_handler(shutdown_token.clone())
         .context("Failed to start signals handling task")?;
 
+    let (auth_state, auth_tasks) = auth::init(db.clone(), args.auth, shutdown_token.clone());
+
     let listener = TcpListener::bind(args.listen)
         .await
         .with_context(|| format!("failed to listen on {}", args.listen))?;
     info!(address = %args.listen, "listening");
 
-    axum::serve(listener, routes::app())
+    let router = routes::app(auth_state);
+    axum::serve(listener, router)
         .with_graceful_shutdown(shutdown_token.cancelled_owned())
         .await
         .context("server error")?;
+    info!(msg = "HTTP server stopped");
 
-    info!(msg = "stopped");
+    auth_tasks.join().await?;
 
     Ok(())
 }

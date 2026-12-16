@@ -22,6 +22,12 @@ SSO authentication (`/auth/sso`) uses SPNEGO, with the service keytab read
 from the `KRB5_KTNAME` environment variable. See [docs/spnego.md](docs/spnego.md)
 for the Active Directory, host and client setup.
 
+SSO users are resolved against a snapshot of Active Directory users,
+synchronized over LDAP with a Kerberos (SASL `GSSAPI`) bind. It is configured
+with `LDAP_SERVER_HOST`, `LDAP_USERS_BASE_DN` and `LDAP_KERBEROS_REALM`, and
+requires the GSSAPI library parameters `KRB5_CLIENT_KTNAME` and
+`KRB5CCNAME=MEMORY:`. See [docs/ldap.md](docs/ldap.md).
+
 ## Routes
 
 | Method | Path      | Description                         |

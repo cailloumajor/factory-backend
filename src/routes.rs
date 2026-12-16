@@ -1,22 +1,21 @@
 //! HTTP routes of the backend.
 
 use axum::Router;
+use axum::extract::FromRef;
 use axum::http::header::CACHE_CONTROL;
 use axum::http::{HeaderValue, StatusCode};
 use axum::routing;
 use tower_http::set_header::SetResponseHeaderLayer;
-use tower_sessions::cookie::time::Duration;
-use tower_sessions::{Expiry, SessionManagerLayer};
-use tower_sessions_moka_store::MokaStore;
 
-use crate::auth;
+use crate::auth::{self, AuthState};
+
+#[derive(Clone, FromRef)]
+pub(crate) struct AppState {
+    auth: AuthState,
+}
 
 /// Builds the router serving all routes.
-pub(crate) fn app() -> Router {
-    let moka_store = MokaStore::new(None);
-    let session_layer = SessionManagerLayer::new(moka_store)
-        .with_expiry(Expiry::OnInactivity(Duration::hours(8)))
-        .with_always_save(true);
+pub(crate) fn app(auth_state: AuthState) -> Router {
     // Middleware setting default value of `Cache-Control` header.
     // Overriding this header is always possible in handlers.
     let default_cache_control = SetResponseHeaderLayer::if_not_present(
@@ -24,11 +23,14 @@ pub(crate) fn app() -> Router {
         HeaderValue::from_static("no-cache, private"),
     );
 
+    let state = AppState { auth: auth_state };
+
     Router::new()
         .route("/health", routing::get(health))
         .nest("/auth", auth::router())
-        .layer(session_layer)
+        .layer(auth::session_layer())
         .layer(default_cache_control)
+        .with_state(state)
 }
 
 /// Liveness probe.
