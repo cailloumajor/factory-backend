@@ -35,13 +35,13 @@ const TLS_RELOAD_CHECK_INTERVAL: Duration = Duration::from_mins(1);
 #[derive(Args)]
 pub(crate) struct DatabaseConfig {
     /// ClickHouse server URL (must use the `https` scheme).
-    #[arg(env, long, value_parser = parse_https_url)]
+    #[arg(env, hide_env_values = true, long, value_parser = parse_https_url)]
     database_url: Url,
     /// ClickHouse database name.
-    #[arg(env, long)]
+    #[arg(env, hide_env_values = true, long)]
     database_name: String,
     /// ClickHouse username.
-    #[arg(env, long)]
+    #[arg(env, hide_env_values = true, long)]
     database_user: String,
 }
 
@@ -63,13 +63,13 @@ fn parse_https_url(value: &str) -> Result<Url, String> {
 #[derive(Clone, Args)]
 pub(crate) struct DatabaseTlsConfig {
     /// Path to the PEM-encoded CA certificate used to verify the ClickHouse server.
-    #[arg(env, long)]
+    #[arg(env, hide_env_values = true, long)]
     database_ca_file: PathBuf,
     /// Path to the PEM-encoded client certificate presented to ClickHouse.
-    #[arg(env, long)]
+    #[arg(env, hide_env_values = true, long)]
     database_cert_file: PathBuf,
     /// Path to the PEM-encoded private key of the client certificate.
-    #[arg(env, long)]
+    #[arg(env, hide_env_values = true, long)]
     database_key_file: PathBuf,
 }
 

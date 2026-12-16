@@ -33,13 +33,13 @@ const LDAP_TIMEOUT: Duration = Duration::from_secs(5);
 #[derive(Args)]
 pub(super) struct LdapConfig {
     /// Hostname of the LDAP server, must be a DNS domain name.
-    #[arg(env, long, value_parser = parse_domain_host)]
+    #[arg(env, hide_env_values = true, long, value_parser = parse_domain_host)]
     ldap_server_host: String,
     /// Base LDAP Distinguished Name for users search.
-    #[arg(env, long)]
+    #[arg(env, hide_env_values = true, long)]
     ldap_users_base_dn: String,
     /// Kerberos realm used to build users principal.
-    #[arg(env, long)]
+    #[arg(env, hide_env_values = true, long)]
     ldap_kerberos_realm: String,
 }
 
