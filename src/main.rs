@@ -18,6 +18,10 @@ mod signals;
 #[cfg(test)]
 mod test_support;
 
+#[cfg(all(not(target_env = "msvc"), feature = "jemalloc"))]
+#[global_allocator]
+static GLOBAL: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
+
 /// HTTP backend for factory needs.
 #[derive(Parser)]
 #[command(version)]

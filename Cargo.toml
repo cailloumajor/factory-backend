@@ -5,6 +5,16 @@ edition = "2024"
 description = "HTTP backend for factory needs"
 publish = false
 
+[features]
+default = ["jemalloc"]
+# Allow the session cookie over plain HTTP. Development only: never enable it
+# for production builds.
+insecure-session-cookie = []
+# Use jemalloc as the global allocator. No-op on MSVC targets. Disable it with
+# --no-default-features for tools that need the system allocator (Valgrind,
+# sanitizers, heaptrack).
+jemalloc = ["dep:tikv-jemallocator"]
+
 [dependencies]
 anyhow = "1.0.105"
 arc-swap = "1.9.5"
@@ -42,12 +52,10 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 url = "2.5.9"
 x509-parser = "0.18.1"
 
-[features]
-# Allow the session cookie over plain HTTP. Development only: never enable it
-# for production builds.
-insecure-session-cookie = []
-
 [dev-dependencies]
 serde_json = "1.0.154"
 tower = { version = "0.5.3", features = ["util"] }
 trycmd = "1.2.1"
+
+[target.'cfg(not(target_env = "msvc"))'.dependencies]
+tikv-jemallocator = { version = "0.8.0", optional = true }
