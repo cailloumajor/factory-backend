@@ -220,6 +220,9 @@ another file):
     default_realm = CORP.EXAMPLE
 ```
 
+The LDAP users synchronization, however, does contact the KDC: see
+[LDAP setup](ldap.md#krb5conf-realm-and-kdc) for the complete configuration.
+
 ### TLS
 
 Serve the backend over HTTPS. The Kerberos token itself cannot be replayed,

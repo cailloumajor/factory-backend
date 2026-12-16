@@ -43,7 +43,7 @@ ready_cmd = 'clickhouse client --host 127.0.0.1 --port "$CLICKHOUSE_DEV_TCP_PORT
 
 [daemons.clickhouse-integration]
 init = [
-  'export CLICKHOUSE_CONFIG="$PWD/clickhouse/server.xml"',
+  'export CLICKHOUSE_CONFIG="$PWD/clickhouse/integration.xml"',
   "mkdir -p .clickhouse/integration",
   "cd .clickhouse/integration",
 ]
@@ -77,8 +77,9 @@ migrate -path migrations \
 '''
 
 [tasks."test:cargo"]
-description = "Run cargo tests and generate code coverage"
-run = "cargo llvm-cov --workspace --lcov --output-path lcov.info"
+description = "Run cargo tests, including integration tests, and generate code coverage"
+daemons = ["clickhouse-integration"]
+run = "cargo llvm-cov --workspace --lcov --output-path lcov.info -- --include-ignored"
 
 [tasks.lint]
 description = "Run hk lints"
