@@ -46,6 +46,8 @@ jobs:
       - name: Install GSSAPI build dependencies
         # libgssapi-sys generates its bindings with bindgen from the MIT Kerberos headers.
         run: |
+          # The runner preconfigured Microsoft repository can be broken and is not needed.
+          grep -rlZ packages.microsoft.com /etc/apt/sources.list.d | xargs -0 -r sudo rm -f
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libkrb5-dev libclang-dev
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
