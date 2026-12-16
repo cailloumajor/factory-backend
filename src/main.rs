@@ -23,7 +23,12 @@ mod test_support;
 #[command(version)]
 struct Args {
     /// Socket address to listen on.
-    #[arg(long, env = "FACTORY_BACKEND_LISTEN", default_value = "127.0.0.1:8080")]
+    #[arg(
+        long,
+        env = "FACTORY_BACKEND_LISTEN",
+        hide_env_values = true,
+        default_value = "127.0.0.1:8080"
+    )]
     listen: SocketAddr,
 
     #[command(flatten)]

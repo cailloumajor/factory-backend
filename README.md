@@ -3,6 +3,44 @@
 HTTP backend for factory needs, serving among others traceability data stored
 in ClickHouse.
 
+## Usage
+
+<!-- rumdl-disable MD013 -->
+```console
+$ factory-backend --help
+HTTP backend for factory needs
+
+Usage: factory-backend [OPTIONS] --database-url <DATABASE_URL> --database-name <DATABASE_NAME> --database-user <DATABASE_USER> --database-ca-file <DATABASE_CA_FILE> --database-cert-file <DATABASE_CERT_FILE> --database-key-file <DATABASE_KEY_FILE> --ldap-server-host <LDAP_SERVER_HOST> --ldap-users-base-dn <LDAP_USERS_BASE_DN> --ldap-kerberos-realm <LDAP_KERBEROS_REALM>
+
+Options:
+      --listen <LISTEN>
+          Socket address to listen on [env: FACTORY_BACKEND_LISTEN] [default: 127.0.0.1:8080]
+      --database-url <DATABASE_URL>
+          ClickHouse server URL (must use the `https` scheme) [env: DATABASE_URL]
+      --database-name <DATABASE_NAME>
+          ClickHouse database name [env: DATABASE_NAME]
+      --database-user <DATABASE_USER>
+          ClickHouse username [env: DATABASE_USER]
+      --database-ca-file <DATABASE_CA_FILE>
+          Path to the PEM-encoded CA certificate used to verify the ClickHouse server [env: DATABASE_CA_FILE]
+      --database-cert-file <DATABASE_CERT_FILE>
+          Path to the PEM-encoded client certificate presented to ClickHouse [env: DATABASE_CERT_FILE]
+      --database-key-file <DATABASE_KEY_FILE>
+          Path to the PEM-encoded private key of the client certificate [env: DATABASE_KEY_FILE]
+      --ldap-server-host <LDAP_SERVER_HOST>
+          Hostname of the LDAP server, must be a DNS domain name [env: LDAP_SERVER_HOST]
+      --ldap-users-base-dn <LDAP_USERS_BASE_DN>
+          Base LDAP Distinguished Name for users search [env: LDAP_USERS_BASE_DN]
+      --ldap-kerberos-realm <LDAP_KERBEROS_REALM>
+          Kerberos realm used to build users principal [env: LDAP_KERBEROS_REALM]
+  -h, --help
+          Print help
+  -V, --version
+          Print version
+
+```
+<!-- rumdl-enable MD013 -->
+
 ## Configuration
 
 | Command-line option | Environment variable     | Default          | Description                   |
@@ -39,7 +77,7 @@ requires the GSSAPI library parameters `KRB5_CLIENT_KTNAME` and
 Tools are managed by [mise](https://mise.jdx.dev/), and Git hooks by
 [hk](https://hk.jdx.dev/):
 
-```console
+```sh
 mise install
 hk install
 ```
@@ -59,13 +97,13 @@ to generate Rust bindings from the GSSAPI headers.
 
 Debian/Ubuntu:
 
-```console
+```sh
 sudo apt install libkrb5-dev libclang-dev
 ```
 
 RHEL/Fedora:
 
-```console
+```sh
 sudo dnf install krb5-devel clang-devel
 ```
 
