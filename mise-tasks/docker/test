@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+#MISE description="Build the Docker image and check that its binaries run"
+# Builds the Docker image, then checks that it is usable: both binaries run in
+# the runtime image (so their shared libraries are present), and the image
+# runs as a non-root user with a healthcheck.
+#
+# The container engine is taken from CONTAINER_ENGINE, defaulting to docker,
+# or podman if docker is not installed. The image tag is taken from IMAGE,
+# defaulting to factory-backend:test. Extra arguments are passed to the build
+# command (e.g. --no-cache).
+
+set -euo pipefail
+
+fail() {
+    echo "error: $*" >&2
+    exit 1
+}
+
+engine=${CONTAINER_ENGINE:-}
+if [[ -z $engine ]]; then
+    if command -v docker >/dev/null; then
+        engine=docker
+    elif command -v podman >/dev/null; then
+        engine=podman
+    else
+        fail "neither docker nor podman found, set CONTAINER_ENGINE"
+    fi
+fi
+image=${IMAGE:-factory-backend:test}
+
+build_args=(
+    # Predefined build arguments, taken from the environment when set. They
+    # are not kept in the image.
+    --build-arg http_proxy
+    --build-arg https_proxy
+    --build-arg no_proxy
+    --tag "$image"
+)
+if [[ $engine == podman ]]; then
+    # The default OCI format of podman drops the HEALTHCHECK instruction.
+    build_args+=(--format docker)
+fi
+
+"$engine" build "${build_args[@]}" "$@" .
+
+echo "Checking factory-backend runs"
+version=$("$engine" run --rm "$image" --version) ||
+    fail "factory-backend failed to run"
+[[ $version == "factory-backend "* ]] ||
+    fail "unexpected factory-backend version output: $version"
+
+# Without a running server, the healthcheck must fail on the connection,
+# which shows it started.
+echo "Checking healthcheck runs"
+if output=$("$engine" run --rm --entrypoint /usr/local/bin/healthcheck "$image" 2>&1); then
+    fail "healthcheck succeeded without a running server"
+fi
+[[ $output == *"Failed to request health endpoint"* ]] ||
+    fail "healthcheck failed to run: $output"
+
+echo "Checking image configuration"
+user=$("$engine" image inspect --format '{{.Config.User}}' "$image")
+[[ $user == 65532 ]] || fail "image user is '$user', expected 65532 (nonroot)"
+healthcheck=$("$engine" image inspect --format '{{.Config.Healthcheck}}' "$image")
+[[ $healthcheck == *"/usr/local/bin/healthcheck"* ]] ||
+    fail "image has no healthcheck: $healthcheck"
+
+echo "Image $image OK"
