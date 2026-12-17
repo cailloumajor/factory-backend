@@ -4,6 +4,7 @@ version = "0.1.1"
 edition = "2024"
 description = "HTTP backend for factory needs"
 publish = false
+default-run = "factory-backend"
 
 [features]
 default = ["jemalloc"]
@@ -23,7 +24,9 @@ axum-extra = { version = "0.12.6", features = ["error-response", "typed-header"]
 base64 = "0.23.1"
 clap = { version = "4.6.10", features = ["derive", "env"] }
 clickhouse = { version = "0.15.3", default-features = false, features = ["opentelemetry", "time"] }
+csv = "1.4.0"
 futures-util = "0.3.34"
+hex = "0.4.3"
 hyper-util = { version = "0.1.21", features = ["client-legacy", "http1", "tokio"] }
 indoc = "2.0.8"
 ldap3 = { version = "0.12.1", default-features = false, features = ["gssapi"] }

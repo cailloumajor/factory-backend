@@ -10,7 +10,7 @@ in ClickHouse.
 $ factory-backend --help
 HTTP backend for factory needs
 
-Usage: factory-backend [OPTIONS] --database-url <DATABASE_URL> --database-name <DATABASE_NAME> --database-user <DATABASE_USER> --database-ca-file <DATABASE_CA_FILE> --database-cert-file <DATABASE_CERT_FILE> --database-key-file <DATABASE_KEY_FILE> --ldap-server-host <LDAP_SERVER_HOST> --ldap-users-base-dn <LDAP_USERS_BASE_DN> --ldap-kerberos-realm <LDAP_KERBEROS_REALM>
+Usage: factory-backend [OPTIONS] --database-url <DATABASE_URL> --database-name <DATABASE_NAME> --database-user <DATABASE_USER> --database-ca-file <DATABASE_CA_FILE> --database-cert-file <DATABASE_CERT_FILE> --database-key-file <DATABASE_KEY_FILE> --ldap-server-host <LDAP_SERVER_HOST> --ldap-users-base-dn <LDAP_USERS_BASE_DN> --ldap-kerberos-realm <LDAP_KERBEROS_REALM> --badges-export-path <BADGES_EXPORT_PATH>
 
 Options:
       --listen <LISTEN>
@@ -33,6 +33,8 @@ Options:
           Base LDAP Distinguished Name for users search [env: LDAP_USERS_BASE_DN]
       --ldap-kerberos-realm <LDAP_KERBEROS_REALM>
           Kerberos realm used to build users principal [env: LDAP_KERBEROS_REALM]
+      --badges-export-path <BADGES_EXPORT_PATH>
+          Path to the badges list CSV file [env: BADGES_EXPORT_PATH]
   -h, --help
           Print help
   -V, --version
