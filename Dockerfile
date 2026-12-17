@@ -30,11 +30,19 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 
 # Shared libraries needed by libgssapi_krb5 that distroless/cc does not ship.
 # The multiarch directory depends on the target platform.
+# The status of the package of each library is recorded in status.d, as
+# distroless does for its own packages, so that image scanners and SBOM tools
+# see these packages and their versions.
 RUN libdir="/usr/lib/$(gcc -print-multiarch)" \
-    && mkdir -p "/out${libdir}" \
+    && statusdir=/out/var/lib/dpkg/status.d \
+    && mkdir -p "/out${libdir}" "${statusdir}" \
     && for lib in libgssapi_krb5.so.2 libkrb5.so.3 libk5crypto.so.3 \
         libkrb5support.so.0 libcom_err.so.2 libkeyutils.so.1; do \
-        cp -L "${libdir}/${lib}" "/out${libdir}/"; \
+        cp -L "${libdir}/${lib}" "/out${libdir}/" \
+        && owner="$(dpkg-query --search "${libdir}/${lib}")" \
+        && pkg="${owner%%:*}" \
+        && dpkg-query --status "${pkg}" > "${statusdir}/${pkg}" \
+        || exit 1; \
     done
 
 FROM gcr.io/distroless/cc-debian13:nonroot@sha256:147226966a55b5d45e282d5c504872f2b0abcc2ef2a3a7eba44f8e175f872bdd
