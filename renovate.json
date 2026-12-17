@@ -79,8 +79,8 @@
       "automerge": true
     },
     {
-      "description": "Do not require Minimum Release Age for update types that are controlled by the package manager",
-      "matchUpdateTypes": ["lockFileMaintenance"],
+      "description": "Do not require Minimum Release Age for update types that are controlled by the package manager, or that pin the version already in use",
+      "matchUpdateTypes": ["lockFileMaintenance", "pin", "pinDigest"],
       "minimumReleaseAge": null
     },
     {
