@@ -110,6 +110,11 @@ jobs:
     timeout-minutes: 30
     needs: pre_job
     if: needs.pre_job.outputs.should_skip != 'true'
+    env:
+      # The job only needs Docker and Trivy: do not install the other tools of
+      # mise.toml when running a task or a command.
+      MISE_EXEC_AUTO_INSTALL: false
+      MISE_TASK_RUN_AUTO_INSTALL: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -122,7 +127,15 @@ jobs:
       # No build cache: the image is built as in the release workflow, with the
       # current Debian packages, so the scan reflects what would be published.
       - name: Build and check the Docker image
-        env:
-          # The task only needs Docker: do not install the tools of mise.toml.
-          MISE_TASK_RUN_AUTO_INSTALL: false
         run: mise run docker:test
+      - name: Install Trivy
+        run: mise install trivy
+      - name: Scan the Docker image
+        # Only fail on vulnerabilities that Debian has already fixed: the
+        # others can only be accepted until a fix is released.
+        run: >-
+          mise exec -- trivy image
+          --exit-code 1
+          --ignore-unfixed
+          --severity HIGH,CRITICAL
+          factory-backend:test
