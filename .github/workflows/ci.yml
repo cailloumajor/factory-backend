@@ -102,3 +102,35 @@ jobs:
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           fail_ci_if_error: true
+  docker:
+    name: Docker image
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: pre_job
+    if: needs.pre_job.outputs.should_skip != 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install: false
+          cache: false
+          env: false
+      # The gha cache backend needs a docker-container builder, which keeps the
+      # built image in the builder unless it is loaded into Docker (--load).
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # Expose the runtime token and the cache service URL, needed by the gha
+      # cache backend, to the docker build command of the run step.
+      - uses: crazy-max/ghaction-github-runtime@878d8b7a6623bf7103d29f99dc61bf060c1253a5 # v4.1.0
+      - name: Build and check the Docker image
+        env:
+          # The task only needs Docker: do not install the tools of mise.toml.
+          MISE_TASK_RUN_AUTO_INSTALL: false
+        run: >-
+          mise run docker:test --
+          --load
+          --cache-from type=gha
+          --cache-to type=gha,mode=max
