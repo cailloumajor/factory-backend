@@ -49,9 +49,24 @@
       "groupName": "clickhouse crate HTTP stack"
     },
     {
-      "matchDepNames": ["rust"],
-      "matchManagers": ["mise"],
+      "description": "Pin the digests of the Dockerfile images. Scoped to the dockerfile manager: the ClickHouse image of Compose and mise.toml must keep a bare X.Y tag",
+      "matchManagers": ["dockerfile"],
+      "pinDigests": true
+    },
+    {
+      "description": "Release the distroless digest updates (security fixes of the runtime image), so that release-please publishes a new Docker image",
+      "matchManagers": ["dockerfile"],
+      "matchPackageNames": ["gcr.io/distroless/**"],
+      "matchUpdateTypes": ["digest"],
       "semanticCommitType": "fix"
+    },
+    {
+      "description": "Update the Rust toolchain of mise and of the Docker builder image together. Digest updates of the builder image are not part of it",
+      "matchDepNames": ["rust", "/^(docker\\.io\\/)?(library\\/)?rust$/"],
+      "matchManagers": ["mise", "dockerfile"],
+      "matchUpdateTypes": ["major", "minor", "patch"],
+      "semanticCommitType": "fix",
+      "groupName": "Rust"
     },
     {
       "description": "Disable patch update PRs for Cargo dependencies (in favor of lock file maintenance)",
