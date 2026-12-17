@@ -16,6 +16,7 @@ marksman = "latest"
 node = "lts"
 "npm:bash-language-server" = "latest"
 "npm:yaml-language-server" = "latest"
+opa = "latest"
 pkl = "latest"
 rumdl = "latest"
 rust = { version = "1.100.1", components = "rust-analyzer", profile = "default" }
