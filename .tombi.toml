@@ -1,2 +1,11 @@
 [format.rules]
 line-width = 100
+
+# release-please parses Cargo.toml with a TOML 1.0 parser, which rejects the
+# multi-line inline tables that TOML 1.1 (Tombi's Cargo default) allows.
+# Write dependencies too long for a single line as `[dependencies.<name>]`
+# tables instead.
+[[schemas]]
+toml-version = "v1.0.0"
+path = "tombi://www.schemastore.org/cargo.json"
+include = ["Cargo.toml"]
