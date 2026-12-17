@@ -22,6 +22,7 @@ rust = { version = "1.100.1", components = "rust-analyzer", profile = "default" 
 shellcheck = "latest"
 shfmt = "latest"
 tombi = "latest"
+trivy = "latest"
 typos = "latest"
 
 [daemons.clickhouse-dev]
