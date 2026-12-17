@@ -7,6 +7,7 @@ use axum::{Extension, routing};
 use axum::{Json, Router};
 use axum_extra::response::InternalServerError;
 use clap::Args;
+use serde::Deserialize;
 use time::Timestamp;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
@@ -18,6 +19,7 @@ use tracing::{Span, error, info, instrument, warn};
 use crate::db::Database;
 
 use self::access::AccessCache;
+use self::badge::{BadgeConfig, BadgeLookup, Uid, spawn_badge_task};
 pub(crate) use self::current_user::CurrentUser;
 use self::current_user::check_application_access;
 use self::ldap::{LdapConfig, LdapLookup, spawn_ldap_task};
@@ -26,8 +28,8 @@ use self::session::{AuthMethod, SessionUser};
 use self::spnego::Principal;
 
 mod access;
+mod badge;
 mod current_user;
-mod db;
 mod ldap;
 mod session;
 mod spnego;
@@ -107,6 +109,85 @@ async fn sso(
     Ok(Json(CurrentUser::new(user, role, scope)))
 }
 
+/// Check badge lookup outcome for login, returning the user's employee ID
+/// and display name, or the response denying access.
+fn check_badge_lookup(lookup: BadgeLookup) -> Result<(String, String), Response> {
+    match lookup {
+        BadgeLookup::Stale => {
+            error!(msg = "badges snapshots are stale");
+            Err(StatusCode::SERVICE_UNAVAILABLE.into_response())
+        }
+        BadgeLookup::NotFound => {
+            warn!(msg = "user badge not found");
+            Err((StatusCode::FORBIDDEN, "user badge not found").into_response())
+        }
+        BadgeLookup::Disabled { employee_id } => {
+            info!(msg = "user badge disabled", employee_id);
+            Err((StatusCode::FORBIDDEN, "user badge disabled").into_response())
+        }
+        BadgeLookup::Found {
+            employee_id,
+            display_name,
+        } => Ok((employee_id, display_name)),
+    }
+}
+
+/// Request object for `badge` handler.
+#[derive(Deserialize)]
+struct BadgeRequest {
+    /// Badge UID in the same order as the card reader.
+    uid: String,
+}
+
+/// Badge login request handler.
+///
+/// Error responses are built within the handler, rather than returned as
+/// [`IntoResponse`] errors, so that their logs are emitted inside its span.
+#[instrument(
+    name = "auth_badge_handler",
+    skip_all,
+    fields(uid = Empty, employee_id = Empty),
+)]
+async fn badge(
+    State(auth): State<AuthState>,
+    session: Session,
+    Json(req): Json<BadgeRequest>,
+) -> Result<Json<CurrentUser>, Response> {
+    let uid = Uid::from_iso_hex(&req.uid).map_err(|err| {
+        info!(msg = "invalid badge UID", %err);
+        (StatusCode::BAD_REQUEST, err.to_string()).into_response()
+    })?;
+    Span::current().record("uid", tracing::field::display(uid));
+
+    let lookup = badge::lookup_user(&auth.db.client(), uid)
+        .await
+        .map_err(|err| InternalServerError(err).into_response())?;
+    let (employee_id, display_name) = check_badge_lookup(lookup)?;
+
+    Span::current().record("employee_id", employee_id.as_str());
+
+    let access = auth
+        .access
+        .refresh(&employee_id)
+        .await
+        .map_err(|err| InternalServerError(err).into_response())?;
+    let (role, scope) = check_application_access(access)?;
+
+    let user = SessionUser {
+        employee_id,
+        display_name,
+        auth_method: AuthMethod::Badge,
+        logged_at: Timestamp::now(),
+    };
+
+    session::login(&session, &user)
+        .await
+        .map_err(|err| InternalServerError(err).into_response())?;
+    info!(msg = "user logged in", auth_method = ?user.auth_method);
+
+    Ok(Json(CurrentUser::new(user, role, scope)))
+}
+
 /// Logout request handler.
 ///
 /// Succeeds even without a logged user, so that logging out is idempotent.
@@ -135,6 +216,8 @@ async fn logout(session: Session) -> Result<StatusCode, Response> {
 pub(crate) struct AuthConfig {
     #[command(flatten)]
     ldap: LdapConfig,
+    #[command(flatten)]
+    badges: BadgeConfig,
 }
 
 /// Shared state for authentication routes.
@@ -147,6 +230,7 @@ pub(crate) struct AuthState {
 /// Background tasks of the authentication module.
 pub(crate) struct AuthTasks {
     ldap: JoinHandle<anyhow::Result<()>>,
+    badges: JoinHandle<anyhow::Result<()>>,
 }
 
 impl AuthTasks {
@@ -156,9 +240,11 @@ impl AuthTasks {
     ///
     /// Returns an error if a task panicked or terminated with an error.
     pub(crate) async fn join(self) -> anyhow::Result<()> {
-        self.ldap
-            .await
-            .context("Failed to join LDAP synchronization task")?
+        let (ldap, badges) = tokio::join!(self.ldap, self.badges);
+        ldap.context("Failed to join LDAP synchronization task")??;
+        badges.context("Failed to join badges synchronization task")??;
+
+        Ok(())
     }
 }
 
@@ -172,9 +258,10 @@ pub(crate) fn init(
     config: AuthConfig,
     shutdown: CancellationToken,
 ) -> (AuthState, AuthTasks) {
-    let ldap = spawn_ldap_task(config.ldap, db.clone(), shutdown);
+    let ldap = spawn_ldap_task(config.ldap, db.clone(), shutdown.clone());
+    let badges = spawn_badge_task(config.badges, db.clone(), shutdown);
     let access = AccessCache::new(db.clone());
-    (AuthState { db, access }, AuthTasks { ldap })
+    (AuthState { db, access }, AuthTasks { ldap, badges })
 }
 
 pub(crate) fn router<S>() -> Router<S>
@@ -189,6 +276,7 @@ where
     Router::new()
         .route("/me", routing::get(me))
         .route("/sso", spnego::protect(routing::get(sso)))
+        .route("/badge", routing::post(badge))
         .route("/logout", routing::post(logout))
         .layer(auth_cache_control)
 }
@@ -429,6 +517,221 @@ mod tests {
                 .expect("found user should be accepted");
 
             assert_eq!(user, ("12345".to_owned(), "John Doe".to_owned()));
+        }
+    }
+
+    mod check_badge_lookup {
+        use super::*;
+
+        #[test]
+        fn stale_is_service_unavailable() {
+            let res = check_badge_lookup(BadgeLookup::Stale).unwrap_err();
+
+            assert_eq!(res.status(), StatusCode::SERVICE_UNAVAILABLE);
+        }
+
+        #[tokio::test]
+        async fn not_found_is_forbidden() {
+            let res = check_badge_lookup(BadgeLookup::NotFound).unwrap_err();
+
+            assert_eq!(res.status(), StatusCode::FORBIDDEN);
+            assert_eq!(body(res).await, "user badge not found");
+        }
+
+        #[tokio::test]
+        async fn disabled_is_forbidden() {
+            let lookup = BadgeLookup::Disabled {
+                employee_id: "12345".to_owned(),
+            };
+
+            let res = check_badge_lookup(lookup).unwrap_err();
+
+            assert_eq!(res.status(), StatusCode::FORBIDDEN);
+            assert_eq!(body(res).await, "user badge disabled");
+        }
+
+        #[test]
+        fn found_returns_user() {
+            let lookup = BadgeLookup::Found {
+                employee_id: "12345".to_owned(),
+                display_name: "John Doe".to_owned(),
+            };
+
+            let user = check_badge_lookup(lookup)
+                .map_err(|res| res.status())
+                .expect("found badge should be accepted");
+
+            assert_eq!(user, ("12345".to_owned(), "John Doe".to_owned()));
+        }
+    }
+
+    mod badge_handler {
+        use axum::http::header::{CONTENT_TYPE, SET_COOKIE};
+
+        use super::*;
+
+        /// Send a badge login request with provided UID.
+        ///
+        /// The database client targets no server: only requests rejected
+        /// before any query can succeed.
+        async fn send(uid: &str) -> Response {
+            let db = Database::from_client(Default::default());
+            let access = AccessCache::new(db.clone());
+            let req = Request::post("/")
+                .header(CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({ "uid": uid }).to_string()))
+                .expect("building the request should not fail");
+
+            Router::new()
+                .route("/", routing::post(badge))
+                .with_state(AuthState { db, access })
+                .layer(SessionManagerLayer::new(MemoryStore::default()))
+                .oneshot(req)
+                .await
+                .expect("handler should not fail")
+        }
+
+        /// Assert that the UID is rejected as a bad request, without session.
+        async fn assert_bad_request(uid: &str) {
+            let res = send(uid).await;
+
+            assert_eq!(res.status(), StatusCode::BAD_REQUEST);
+            assert!(
+                res.headers().get(SET_COOKIE).is_none(),
+                "no session should be created"
+            );
+            assert_eq!(
+                body(res).await,
+                format!("invalid badge UID {uid:?} (expected 14 hexadecimal digits)")
+            );
+        }
+
+        #[tokio::test]
+        async fn empty_uid_is_bad_request() {
+            assert_bad_request("").await;
+        }
+
+        #[tokio::test]
+        async fn too_short_uid_is_bad_request() {
+            assert_bad_request("04A1B2C3D4E5").await;
+        }
+
+        #[tokio::test]
+        async fn non_hexadecimal_uid_is_bad_request() {
+            assert_bad_request("04A1B2C3D4E5G6").await;
+        }
+
+        #[tokio::test]
+        async fn uid_with_whitespace_is_bad_request() {
+            assert_bad_request(" 4A1B2C3D4E5F6").await;
+        }
+    }
+
+    mod auth_tasks_join {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::time::Duration;
+
+        use anyhow::anyhow;
+
+        use super::*;
+
+        fn succeeding() -> JoinHandle<anyhow::Result<()>> {
+            tokio::spawn(async { Ok(()) })
+        }
+
+        fn failing(msg: &'static str) -> JoinHandle<anyhow::Result<()>> {
+            tokio::spawn(async move { Err(anyhow!(msg)) })
+        }
+
+        fn panicking() -> JoinHandle<anyhow::Result<()>> {
+            tokio::spawn(async { panic!("task panicked") })
+        }
+
+        #[tokio::test]
+        async fn all_tasks_succeed() {
+            let tasks = AuthTasks {
+                ldap: succeeding(),
+                badges: succeeding(),
+            };
+
+            tasks.join().await.expect("join should succeed");
+        }
+
+        #[tokio::test]
+        async fn ldap_task_error_is_returned() {
+            let tasks = AuthTasks {
+                ldap: failing("LDAP failure"),
+                badges: succeeding(),
+            };
+
+            let err = tasks.join().await.unwrap_err();
+
+            assert_eq!(err.to_string(), "LDAP failure");
+        }
+
+        #[tokio::test]
+        async fn badges_task_error_is_returned() {
+            let tasks = AuthTasks {
+                ldap: succeeding(),
+                badges: failing("badges failure"),
+            };
+
+            let err = tasks.join().await.unwrap_err();
+
+            assert_eq!(err.to_string(), "badges failure");
+        }
+
+        #[tokio::test]
+        async fn ldap_task_panic_is_reported() {
+            let tasks = AuthTasks {
+                ldap: panicking(),
+                badges: succeeding(),
+            };
+
+            let err = tasks.join().await.unwrap_err();
+
+            assert_eq!(err.to_string(), "Failed to join LDAP synchronization task");
+        }
+
+        #[tokio::test]
+        async fn badges_task_panic_is_reported() {
+            let tasks = AuthTasks {
+                ldap: succeeding(),
+                badges: panicking(),
+            };
+
+            let err = tasks.join().await.unwrap_err();
+
+            assert_eq!(
+                err.to_string(),
+                "Failed to join badges synchronization task"
+            );
+        }
+
+        /// A failing task must not leave the other one detached.
+        #[tokio::test]
+        async fn waits_for_all_tasks_even_if_one_fails() {
+            let badges_done = Arc::new(AtomicBool::new(false));
+            let badges = tokio::spawn({
+                let badges_done = Arc::clone(&badges_done);
+                async move {
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                    badges_done.store(true, Ordering::SeqCst);
+                    Ok(())
+                }
+            });
+            let tasks = AuthTasks {
+                ldap: failing("LDAP failure"),
+                badges,
+            };
+
+            tasks.join().await.unwrap_err();
+
+            assert!(
+                badges_done.load(Ordering::SeqCst),
+                "badges task should have been awaited"
+            );
         }
     }
 
