@@ -13,3 +13,6 @@ mise.local.lock
 
 # Development files
 /dev/
+
+# Trivy SARIF report
+/trivy.sarif

@@ -8,6 +8,10 @@ on:
   pull_request:
     branches:
       - main
+  # Refresh the code scanning analyses of the default branch, to report the
+  # vulnerabilities published since its last push.
+  schedule:
+    - cron: "17 5 * * 1"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -106,10 +110,12 @@ jobs:
     name: Docker image
     permissions:
       contents: read
+      security-events: write
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: pre_job
-    if: needs.pre_job.outputs.should_skip != 'true'
+    # Code scanning needs a separate analysis for the default branch.
+    if: github.ref == 'refs/heads/main' || needs.pre_job.outputs.should_skip != 'true'
     env:
       # The job only needs Docker and Trivy: do not install the other tools of
       # mise.toml when running a task or a command.
@@ -131,11 +137,14 @@ jobs:
       - name: Install Trivy
         run: mise install trivy
       - name: Scan the Docker image
-        # Only fail on vulnerabilities that Debian has already fixed: the
-        # others can only be accepted until a fix is released.
-        run: >-
-          mise exec -- trivy image
-          --exit-code 1
-          --ignore-unfixed
-          --severity HIGH,CRITICAL
-          factory-backend:test
+        env:
+          # In the workspace, so that hashFiles() can tell whether it exists.
+          SARIF_OUTPUT: trivy.sarif
+        run: mise run docker:scan
+      - name: Upload Trivy SARIF to code scanning
+        # Upload the report even if the scan fails on a vulnerability.
+        if: ${{ !cancelled() && hashFiles('trivy.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: trivy.sarif
+          category: trivy

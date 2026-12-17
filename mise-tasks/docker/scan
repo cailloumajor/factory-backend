@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+#MISE description="Scan the Docker image for vulnerabilities with Trivy"
+# Scans the image built by docker:test with Trivy, and fails on the high and
+# critical vulnerabilities already fixed by Debian: the other ones can only be
+# accepted until a fix is released.
+#
+# The image tag is taken from IMAGE, defaulting to factory-backend:test. When
+# SARIF_OUTPUT is set, a SARIF report of the vulnerabilities worth tracking
+# (see .trivy/sarif-policy.rego) is also written to this path, even if the
+# scan fails.
+
+set -euo pipefail
+
+image=${IMAGE:-factory-backend:test}
+
+if [[ -n ${SARIF_OUTPUT:-} ]]; then
+    echo "Writing the SARIF report to $SARIF_OUTPUT"
+    trivy image --quiet --format sarif --output "$SARIF_OUTPUT" \
+        --ignore-policy .trivy/sarif-policy.rego "$image"
+fi
+
+trivy image --exit-code 1 --ignore-unfixed --severity HIGH,CRITICAL "$image"
