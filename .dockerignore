@@ -1,0 +1,5 @@
+# Only the sources needed by cargo build are sent to the build context.
+*
+!/Cargo.lock
+!/Cargo.toml
+!/src/
