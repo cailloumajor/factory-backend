@@ -77,6 +77,7 @@ mod logout;
 mod session;
 mod spnego;
 mod sso;
+mod sync_task;
 mod users;
 
 /// Authentication configuration.

@@ -1,26 +1,22 @@
-use std::mem;
 use std::num::ParseIntError;
-use std::pin::pin;
 use std::time::Duration;
 
-use anyhow::anyhow;
 use clap::Args;
 use clickhouse::error::Result as DbResult;
 use clickhouse::sql::Identifier;
 use clickhouse::{Client, Row};
-use futures_util::StreamExt;
 use indoc::indoc;
 use ldap3::{LdapConnAsync, LdapConnSettings, LdapError, Scope, SearchEntry};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use tokio::task::JoinHandle;
-use tokio::time::{MissedTickBehavior, interval};
-use tokio_stream::wrappers::IntervalStream;
 use tokio_util::sync::CancellationToken;
-use tracing::{Instrument, info, info_span, instrument, warn};
+use tracing::{Instrument, info_span, instrument, warn};
 use url::Host;
 
 use crate::db::Database;
+
+use super::sync_task;
 
 /// The database table this module interacts with.
 const TABLE: &str = "ldap_users";
@@ -152,36 +148,17 @@ pub(super) fn spawn_ldap_task(
     database: Database,
     shutdown: CancellationToken,
 ) -> JoinHandle<anyhow::Result<()>> {
+    // Errors are already logged by the `instrument` attribute of each function.
+    let synchronize = async move || {
+        let Ok(rows) = take_snapshot(&config).await else {
+            return false;
+        };
+        insert_snapshot(&database.client(), &rows).await.is_ok()
+    };
+
     tokio::spawn(
-        async move {
-            info!(msg = "started");
-
-            let mut first_run = true;
-
-            // Build a stream producing periodically until shutdown.
-            let mut interval = interval(SYNCHRONIZE_INTERVAL);
-            interval.set_missed_tick_behavior(MissedTickBehavior::Delay);
-            let stream = IntervalStream::new(interval).take_until(shutdown.cancelled());
-            let mut pinned_stream = pin!(stream);
-
-            while pinned_stream.next().await.is_some() {
-                // Errors are already logged by the `instrument` attribute of each function.
-                let synchronize_fut = async {
-                    let rows = take_snapshot(&config).await.ok()?;
-                    insert_snapshot(&database.client(), &rows).await.ok()
-                };
-                let synchronized = synchronize_fut.await.is_some();
-                if mem::take(&mut first_run) && !synchronized {
-                    shutdown.cancel();
-                    return Err(anyhow!("Initial LDAP synchronization failed"));
-                }
-            }
-
-            info!(msg = "terminated");
-
-            Ok(())
-        }
-        .instrument(info_span!("ldap_task")),
+        sync_task::run("LDAP", SYNCHRONIZE_INTERVAL, shutdown, synchronize)
+            .instrument(info_span!("ldap_task")),
     )
 }
 
