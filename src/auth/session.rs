@@ -8,7 +8,7 @@ use tower_sessions_moka_store::MokaStore;
 use tracing::warn;
 
 /// Key for the user in the session.
-const USER_KEY: &str = "user";
+pub(super) const USER_KEY: &str = "user";
 
 /// Lifetime of SSO sessions.
 const SSO_SESSION_LIFETIME: Duration = Duration::from_mins(60);
@@ -273,52 +273,5 @@ mod tests {
 
             assert!(!user(AuthMethod::Sso).is_expired(now));
         }
-    }
-}
-
-/// Session fixtures shared by the tests of the authentication module.
-#[cfg(test)]
-pub(super) mod test_fixtures {
-    use serde_json::{Value, json};
-    use time::Timestamp;
-    use tower_sessions::cookie::time::{OffsetDateTime, SignedDuration};
-    use tower_sessions::session::{Id, Record};
-    use tower_sessions::{MemoryStore, SessionStore};
-
-    use super::USER_KEY;
-
-    /// Employee ID of the user stored in test sessions.
-    pub(in crate::auth) const EMPLOYEE_ID: &str = "12345";
-
-    /// Create a session storing provided user in provided store.
-    pub(in crate::auth) async fn create_session(store: &MemoryStore, user: Value) -> Id {
-        let mut record = Record {
-            id: Id::default(),
-            data: [(USER_KEY.into(), user)].into(),
-            expiry_date: OffsetDateTime::now_utc() + SignedDuration::DAY,
-        };
-        store
-            .create(&mut record)
-            .await
-            .expect("creating user record should not fail");
-        record.id
-    }
-
-    /// Session data of the test user, logged in just now.
-    pub(in crate::auth) fn session_user() -> Value {
-        session_user_logged_at("badge", Timestamp::now())
-    }
-
-    /// Session data of the test user, logged in with provided method and time.
-    pub(in crate::auth) fn session_user_logged_at(
-        auth_method: &str,
-        logged_at: Timestamp,
-    ) -> Value {
-        json!({
-            "employee_id": EMPLOYEE_ID,
-            "display_name": "John Doe",
-            "auth_method": auth_method,
-            "logged_at": logged_at.as_milliseconds(),
-        })
     }
 }

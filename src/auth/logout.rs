@@ -45,7 +45,7 @@ mod tests {
     use tower_sessions::{MemoryStore, SessionManagerLayer, SessionStore};
 
     use super::*;
-    use crate::auth::session::test_fixtures::{EMPLOYEE_ID, create_session, session_user};
+    use crate::auth::test_support::{EMPLOYEE_ID, create_session, session_user};
 
     /// Send a logout request, with provided session ID if any.
     async fn send(store: &MemoryStore, session_id: Option<Id>) -> Response {

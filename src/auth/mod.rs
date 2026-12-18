@@ -63,11 +63,13 @@ use tower_http::set_header::SetResponseHeaderLayer;
 use crate::db::Database;
 
 use self::access::AccessCache;
+pub(crate) use self::admin_user::AdminUser;
 use self::badge::{BadgeConfig, spawn_badge_task};
 use self::ldap::{LdapConfig, spawn_ldap_task};
 pub(crate) use self::session::session_layer;
 
 mod access;
+mod admin_user;
 mod badge;
 mod badge_login;
 mod current_user;
@@ -77,6 +79,8 @@ mod session;
 mod spnego;
 mod sso;
 mod sync_task;
+#[cfg(test)]
+pub(crate) mod test_support;
 
 /// Authentication configuration.
 #[derive(Args)]
@@ -94,11 +98,9 @@ pub(crate) struct AuthState {
     access: AccessCache,
 }
 
-#[cfg(test)]
 impl AuthState {
-    /// Build state for requests that never reach the database.
-    pub(crate) fn for_test() -> Self {
-        let db = Database::from_client(Default::default());
+    /// Create a new [`AuthState`] from provided [`Database`].
+    pub(crate) fn new(db: Database) -> Self {
         let access = AccessCache::new(db.clone());
         Self { db, access }
     }
@@ -137,8 +139,7 @@ pub(crate) fn init(
 ) -> (AuthState, AuthTasks) {
     let ldap = spawn_ldap_task(config.ldap, db.clone(), shutdown.clone());
     let badges = spawn_badge_task(config.badges, db.clone(), shutdown);
-    let access = AccessCache::new(db.clone());
-    (AuthState { db, access }, AuthTasks { ldap, badges })
+    (AuthState::new(db), AuthTasks { ldap, badges })
 }
 
 pub(crate) fn router(state: AuthState) -> Router {

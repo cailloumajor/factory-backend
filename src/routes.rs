@@ -7,10 +7,12 @@ use axum::routing;
 use tower_http::csrf::CsrfLayer;
 use tower_http::set_header::SetResponseHeaderLayer;
 
+use crate::admin::{self, AdminState};
 use crate::auth::{self, AuthState};
+use crate::db::Database;
 
 /// Builds the router serving all routes.
-pub(crate) fn app(auth_state: AuthState) -> Router {
+pub(crate) fn app(db: Database, auth_state: AuthState) -> Router {
     // Middleware setting default value of `Cache-Control` header.
     // Overriding this header is always possible in handlers.
     let default_cache_control = SetResponseHeaderLayer::if_not_present(
@@ -18,9 +20,12 @@ pub(crate) fn app(auth_state: AuthState) -> Router {
         HeaderValue::from_static("no-cache, private"),
     );
 
+    let admin_state = AdminState::new(db, auth_state.clone());
+
     Router::new()
         .route("/health", routing::get(health))
         .nest("/auth", auth::router(auth_state))
+        .nest("/admin", admin::router(admin_state))
         .layer(auth::session_layer())
         .layer(CsrfLayer::new())
         .layer(default_cache_control)
@@ -41,7 +46,9 @@ mod tests {
 
     #[tokio::test]
     async fn rejects_cross_site_sso_before_negotiation() {
-        let app = app(AuthState::for_test());
+        let db = Database::from_client(Default::default());
+        let auth = AuthState::new(db.clone());
+        let app = app(db, auth);
 
         for (site, expected) in [
             ("cross-site", StatusCode::FORBIDDEN),

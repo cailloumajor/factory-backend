@@ -9,9 +9,15 @@ use std::time::Duration;
 
 use clickhouse::error::Result as DbResult;
 use clickhouse::{Client, Row};
+use indoc::indoc;
 use serde::{Deserialize, Serialize};
 use serde_repr::{Deserialize_repr, Serialize_repr};
 use strum::FromRepr;
+use time::OffsetDateTime;
+
+/// Author of the `users` rows inserted by [`register_operator`], telling
+/// automatic registrations apart from changes made by a person.
+const REGISTRATION_AUTHOR: &str = "badge-login";
 
 /// Valid user roles for this application.
 ///
@@ -29,6 +35,13 @@ pub(crate) enum Role {
     Admin = 7,
 }
 
+impl Role {
+    /// Returns whether this role is allowed to manage users.
+    pub(crate) fn can_manage_users(self) -> bool {
+        matches!(self, Self::Admin)
+    }
+}
+
 /// Authorization scope for a user.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", content = "lineIds", rename_all = "camelCase")]
@@ -39,17 +52,16 @@ pub(crate) enum Scope {
     Global,
 }
 
-/// A row of `users` table.
-#[derive(Debug, Row, Serialize)]
-struct UserRow {
-    employee_id: String,
-    enabled: bool,
-    #[serde(with = "role_enum8")]
-    role: Role,
-    scope_type: ScopeType,
-    line_ids: Vec<String>,
-    /// Employee ID of the user who made the change.
-    updated_by: String,
+/// Build a scope from `scope_type` and `line_ids` columns values.
+///
+/// [`ScopeType::Global`] takes priority: `line_ids` is then ignored.
+impl From<(ScopeType, Vec<String>)> for Scope {
+    fn from(value: (ScopeType, Vec<String>)) -> Self {
+        match value.0 {
+            ScopeType::Lines => Self::Lines(value.1),
+            ScopeType::Global => Self::Global,
+        }
+    }
 }
 
 /// Represents `scope_type` column Enum type.
@@ -58,16 +70,6 @@ struct UserRow {
 enum ScopeType {
     Lines = 1,
     Global = 2,
-}
-
-/// Current access rights of a user, as read from `users_current` view.
-#[derive(Debug, Row, Deserialize)]
-struct UserAccessRow {
-    enabled: bool,
-    #[serde(with = "role_enum8")]
-    role: Role,
-    scope_type: ScopeType,
-    line_ids: Vec<String>,
 }
 
 /// Outcome of an application user access lookup.
@@ -100,6 +102,73 @@ impl From<Option<UserAccessRow>> for UserAccess {
     }
 }
 
+/// A row to be inserted into `users` table.
+#[derive(Debug, Row, Serialize)]
+struct UserInsertRow {
+    employee_id: String,
+    enabled: bool,
+    #[serde(with = "role_enum8")]
+    role: Role,
+    scope_type: ScopeType,
+    line_ids: Vec<String>,
+    /// Employee ID of the user who made the change.
+    updated_by: String,
+}
+
+/// Current access rights of a user, as read from `users_current` view.
+#[derive(Debug, Row, Deserialize)]
+struct UserAccessRow {
+    enabled: bool,
+    #[serde(with = "role_enum8")]
+    role: Role,
+    scope_type: ScopeType,
+    line_ids: Vec<String>,
+}
+
+/// Current rights of a user, as read from `users_current` view, along with
+/// their display name from the latest directory snapshots.
+#[derive(Row, Deserialize)]
+struct UserEntryRow {
+    employee_id: String,
+    display_name: Option<String>,
+    enabled: bool,
+    #[serde(with = "role_enum8")]
+    role: Role,
+    scope_type: ScopeType,
+    line_ids: Vec<String>,
+    #[serde(with = "clickhouse::serde::time::datetime64::micros")]
+    updated_at: OffsetDateTime,
+    updated_by: String,
+}
+
+/// A user with their current rights, as listed by administration routes.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct UserEntry {
+    employee_id: String,
+    display_name: Option<String>,
+    enabled: bool,
+    role: Role,
+    scope: Scope,
+    #[serde(with = "time::serde::rfc3339")]
+    updated_at: OffsetDateTime,
+    updated_by: String,
+}
+
+impl From<UserEntryRow> for UserEntry {
+    fn from(value: UserEntryRow) -> Self {
+        Self {
+            employee_id: value.employee_id,
+            display_name: value.display_name,
+            enabled: value.enabled,
+            role: value.role,
+            scope: (value.scope_type, value.line_ids).into(),
+            updated_at: value.updated_at,
+            updated_by: value.updated_by,
+        }
+    }
+}
+
 /// Look up the current access rights of a user by employee ID.
 ///
 /// The employee ID must be normalized, as stored in `users` table.
@@ -119,10 +188,6 @@ pub(crate) async fn lookup_access(client: &Client, employee_id: &str) -> DbResul
     Ok(fetched.into())
 }
 
-/// Author of the `users` rows inserted by [`register_operator`], telling
-/// automatic registrations apart from changes made by a person.
-const REGISTRATION_AUTHOR: &str = "badge-login";
-
 /// Register a user as an operator without any line, at their first badge
 /// login, so that an administrator can then assign their scope.
 ///
@@ -132,7 +197,7 @@ const REGISTRATION_AUTHOR: &str = "badge-login";
 pub(crate) async fn register_operator(client: &Client, employee_id: &str) -> DbResult<UserAccess> {
     const INSERT_TIMEOUT: Option<Duration> = Some(Duration::from_secs(5));
 
-    let row = UserRow {
+    let row = UserInsertRow {
         employee_id: employee_id.into(),
         enabled: true,
         role: Role::Operator,
@@ -142,7 +207,7 @@ pub(crate) async fn register_operator(client: &Client, employee_id: &str) -> DbR
     };
 
     let mut insert = client
-        .insert::<UserRow>("users")
+        .insert::<UserInsertRow>("users")
         .await?
         .with_timeouts(INSERT_TIMEOUT, INSERT_TIMEOUT);
     insert.write(&row).await?;
@@ -152,6 +217,49 @@ pub(crate) async fn register_operator(client: &Client, employee_id: &str) -> DbR
         role: row.role,
         scope: (row.scope_type, row.line_ids).into(),
     })
+}
+
+/// List users with their current rights, ordered by employee ID.
+///
+/// Display names come from the latest LDAP users snapshot, else from the
+/// latest badges snapshot, matched on normalized employee IDs. Users absent
+/// from both have no display name.
+///
+/// # Errors
+///
+/// Returns an error if the database query fails.
+pub(crate) async fn list_users(client: &Client) -> DbResult<Vec<UserEntry>> {
+    const QUERY: &str = indoc! {"
+        WITH
+            ldap AS (
+                SELECT trimLeft(trimBoth(employee_id), '0') AS id, any(display_name) AS name
+                FROM ldap_users_current
+                GROUP BY id
+            ),
+            badge AS (
+                SELECT trimLeft(trimBoth(employee_id), '0') AS id, any(display_name) AS name
+                FROM badges_current
+                GROUP BY id
+            )
+        SELECT
+            u.employee_id AS employee_id,
+            coalesce(ldap.name, badge.name) AS display_name,
+            u.enabled AS enabled,
+            u.role AS role,
+            u.scope_type AS scope_type,
+            u.line_ids AS line_ids,
+            u.updated_at AS updated_at,
+            u.updated_by AS updated_by
+        FROM users_current AS u
+        LEFT JOIN ldap ON ldap.id = u.employee_id
+        LEFT JOIN badge ON badge.id = u.employee_id
+        ORDER BY employee_id
+        SETTINGS join_use_nulls = 1
+    "};
+
+    let fetched = client.query(QUERY).fetch_all::<UserEntryRow>().await?;
+
+    Ok(fetched.into_iter().map(From::from).collect())
 }
 
 /// Storage representation of [`Role`] as `role` column `Enum8` values.
@@ -179,23 +287,20 @@ mod role_enum8 {
     }
 }
 
-/// Build a scope from `scope_type` and `line_ids` columns values.
-///
-/// [`ScopeType::Global`] takes priority: `line_ids` is then ignored.
-impl From<(ScopeType, Vec<String>)> for Scope {
-    fn from(value: (ScopeType, Vec<String>)) -> Self {
-        match value.0 {
-            ScopeType::Lines => Self::Lines(value.1),
-            ScopeType::Global => Self::Global,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::assert_matches;
 
     use super::*;
+
+    #[test]
+    fn only_admins_can_manage_users() {
+        let roles = (1..=i8::MAX).filter_map(Role::from_repr);
+
+        for role in roles {
+            assert_eq!(role.can_manage_users(), role == Role::Admin, "{role:?}");
+        }
+    }
 
     mod row_into_user_access {
         use super::*;
