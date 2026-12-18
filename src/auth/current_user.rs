@@ -10,10 +10,10 @@ use tower_sessions::Session;
 use tracing::field::Empty;
 use tracing::{Span, info, instrument, warn};
 
+use crate::users::{Role, Scope, UserAccess};
+
 use super::AuthState;
-use super::access::{Role, Scope};
 use super::session::{AuthMethod, SessionUser, logged_user, logout};
-use super::users::UserAccess;
 
 /// Logged user identity along with their current access rights.
 #[derive(Clone, Serialize)]

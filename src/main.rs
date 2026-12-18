@@ -17,6 +17,7 @@ mod routes;
 mod signals;
 #[cfg(test)]
 mod test_support;
+mod users;
 
 #[cfg(all(not(target_env = "msvc"), feature = "jemalloc"))]
 #[global_allocator]

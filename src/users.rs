@@ -1,11 +1,43 @@
+//! Users access rights, stored in the `users` table.
+//!
+//! The table keeps the history of rights: each change inserts a row, and
+//! the current rights of a user come from their latest row (`users_current`
+//! view). Used by authentication, to check the rights of logged users, and
+//! by administration routes, to manage them.
+
 use std::time::Duration;
 
 use clickhouse::error::Result as DbResult;
 use clickhouse::{Client, Row};
 use serde::{Deserialize, Serialize};
 use serde_repr::{Deserialize_repr, Serialize_repr};
+use strum::FromRepr;
 
-use super::access::{Role, Scope};
+/// Valid user roles for this application.
+///
+/// Discriminants are the `users.role` column `Enum8` values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, FromRepr)]
+#[serde(rename_all = "camelCase")]
+#[repr(i8)]
+pub(crate) enum Role {
+    Operator = 1,
+    LineLeader = 2,
+    Supervisor = 3,
+    AreaManager = 4,
+    Maintenance = 5,
+    Quality = 6,
+    Admin = 7,
+}
+
+/// Authorization scope for a user.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "type", content = "lineIds", rename_all = "camelCase")]
+pub(crate) enum Scope {
+    /// Specific production lines.
+    Lines(Vec<String>),
+    /// All the production lines.
+    Global,
+}
 
 /// A row of `users` table.
 #[derive(Debug, Row, Serialize)]
@@ -40,7 +72,7 @@ struct UserAccessRow {
 
 /// Outcome of an application user access lookup.
 #[derive(Debug, Clone)]
-pub(super) enum UserAccess {
+pub(crate) enum UserAccess {
     /// No access rights were ever granted to the user.
     NoAccess,
     /// User access rights are disabled.
@@ -75,7 +107,7 @@ impl From<Option<UserAccessRow>> for UserAccess {
 /// # Errors
 ///
 /// Returns an error if the database query fails.
-pub(super) async fn lookup_access(client: &Client, employee_id: &str) -> DbResult<UserAccess> {
+pub(crate) async fn lookup_access(client: &Client, employee_id: &str) -> DbResult<UserAccess> {
     const QUERY: &str = "SELECT ?fields FROM users_current WHERE employee_id = ?";
 
     let fetched = client
@@ -97,7 +129,7 @@ const REGISTRATION_AUTHOR: &str = "badge-login";
 /// # Errors
 ///
 /// Returns an error if the database insert fails.
-pub(super) async fn register_operator(client: &Client, employee_id: &str) -> DbResult<UserAccess> {
+pub(crate) async fn register_operator(client: &Client, employee_id: &str) -> DbResult<UserAccess> {
     const INSERT_TIMEOUT: Option<Duration> = Some(Duration::from_secs(5));
 
     let row = UserRow {
@@ -127,7 +159,7 @@ mod role_enum8 {
     use serde::de::{Error as _, Unexpected};
     use serde::{Deserialize, Deserializer, Serializer};
 
-    use crate::auth::access::Role;
+    use super::Role;
 
     /// Serialize a role as its `Enum8` value.
     pub(super) fn serialize<S: Serializer>(role: &Role, serializer: S) -> Result<S::Ok, S::Error> {
