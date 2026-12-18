@@ -7,15 +7,18 @@ use axum::http::{HeaderValue, StatusCode};
 use axum::routing;
 use tower_http::set_header::SetResponseHeaderLayer;
 
+use crate::admin;
 use crate::auth::{self, AuthState};
+use crate::db::Database;
 
 #[derive(Clone, FromRef)]
 pub(crate) struct AppState {
+    db: Database,
     auth: AuthState,
 }
 
 /// Builds the router serving all routes.
-pub(crate) fn app(auth_state: AuthState) -> Router {
+pub(crate) fn app(db: Database, auth: AuthState) -> Router {
     // Middleware setting default value of `Cache-Control` header.
     // Overriding this header is always possible in handlers.
     let default_cache_control = SetResponseHeaderLayer::if_not_present(
@@ -23,11 +26,12 @@ pub(crate) fn app(auth_state: AuthState) -> Router {
         HeaderValue::from_static("no-cache, private"),
     );
 
-    let state = AppState { auth: auth_state };
+    let state = AppState { db, auth };
 
     Router::new()
         .route("/health", routing::get(health))
         .nest("/auth", auth::router())
+        .nest("/admin", admin::router(state.clone()))
         .layer(auth::session_layer())
         .layer(default_cache_control)
         .with_state(state)

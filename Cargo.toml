@@ -38,7 +38,7 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_repr = "0.1.21"
 strum = { version = "0.28.0", features = ["derive"] }
 thiserror = "2.0.21"
-time = "0.3.55"
+time = { version = "0.3.55", features = ["formatting", "serde"] }
 tokio = { version = "1.54.1", features = ["macros", "net", "rt-multi-thread", "signal"] }
 tokio-stream = { version = "0.1.19", features = ["signal"] }
 tokio-util = "0.7.20"

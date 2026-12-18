@@ -123,7 +123,7 @@ mod tests {
     use super::*;
     use crate::auth::access::AccessCache;
     use crate::auth::router;
-    use crate::auth::session::test_fixtures::EMPLOYEE_ID;
+    use crate::auth::test_support::EMPLOYEE_ID;
     use crate::db::Database;
     use crate::test_support::body;
 

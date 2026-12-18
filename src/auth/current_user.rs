@@ -44,6 +44,21 @@ impl CurrentUser {
             scope,
         }
     }
+
+    /// Getter for `employee_id` field.
+    pub(super) fn employee_id(&self) -> &str {
+        &self.employee_id
+    }
+
+    /// Getter for `auth_method` field.
+    pub(super) fn auth_method(&self) -> AuthMethod {
+        self.auth_method
+    }
+
+    /// Getter for the `role` field.
+    pub(super) fn role(&self) -> Role {
+        self.role
+    }
 }
 
 impl<S> FromRequestParts<S> for CurrentUser
@@ -67,6 +82,9 @@ pub(super) async fn me(user: CurrentUser) -> Json<CurrentUser> {
 }
 
 /// Resolve the logged user and their current access rights.
+///
+/// A separate function, so that its logs are emitted in its own span:
+/// extractors run outside the handler span.
 #[instrument(skip_all, fields(employee_id = Empty))]
 async fn resolve_current_user(
     session: &Session,
@@ -160,7 +178,7 @@ mod tests {
     use tower_sessions::{MemoryStore, SessionManagerLayer, SessionStore};
 
     use super::*;
-    use crate::auth::session::test_fixtures::{
+    use crate::auth::test_support::{
         EMPLOYEE_ID, create_session, session_user, session_user_logged_at,
     };
     use crate::test_support::body;
