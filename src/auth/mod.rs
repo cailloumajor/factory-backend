@@ -26,6 +26,7 @@ use self::ldap::{LdapConfig, LdapLookup, spawn_ldap_task};
 pub(crate) use self::session::session_layer;
 use self::session::{AuthMethod, SessionUser};
 use self::spnego::Principal;
+use self::users::UserAccess;
 
 mod access;
 mod badge;
@@ -92,7 +93,7 @@ async fn sso(
         .refresh(&employee_id)
         .await
         .map_err(|err| InternalServerError(err).into_response())?;
-    let (role, scope) = check_application_access(access)?;
+    let (role, scope) = check_application_access(access, AuthMethod::Sso)?;
 
     let user = SessionUser {
         employee_id,
@@ -166,12 +167,24 @@ async fn badge(
 
     Span::current().record("employee_id", employee_id.as_str());
 
-    let access = auth
+    let access = match auth
         .access
         .refresh(&employee_id)
         .await
-        .map_err(|err| InternalServerError(err).into_response())?;
-    let (role, scope) = check_application_access(access)?;
+        .map_err(|err| InternalServerError(err).into_response())?
+    {
+        UserAccess::NoAccess => {
+            let access = users::register_operator(&auth.db.client(), &employee_id)
+                .await
+                .map_err(|err| InternalServerError(err).into_response())?;
+            auth.access.insert(&employee_id, access.clone()).await;
+            info!(msg = "user registered at first badge login");
+            access
+        }
+        access => access,
+    };
+
+    let (role, scope) = check_application_access(access, AuthMethod::Badge)?;
 
     let user = SessionUser {
         employee_id,
@@ -428,6 +441,43 @@ mod tests {
             assert!(session.is_none(), "session should be deleted");
         }
 
+        /// Rights are checked on every request: a role raised beyond what
+        /// badges allow ends the badge session.
+        #[tokio::test]
+        async fn badge_session_with_higher_role() {
+            let store = MemoryStore::default();
+            let session_id = create_session(&store, session_user()).await;
+            let access = UserAccess::Granted {
+                role: Role::Supervisor,
+                scope: Scope::Global,
+            };
+
+            let res = send(&store, access, Some(session_id)).await;
+
+            assert_eq!(res.status(), StatusCode::FORBIDDEN);
+            assert_eq!(body(res).await, "role requires SSO login");
+            let session = store
+                .load(&session_id)
+                .await
+                .expect("loading session should not fail");
+            assert!(session.is_none(), "session should be deleted");
+        }
+
+        #[tokio::test]
+        async fn sso_session_with_higher_role() {
+            let store = MemoryStore::default();
+            let user = session_user_logged_at("sso", Timestamp::now());
+            let session_id = create_session(&store, user).await;
+            let access = UserAccess::Granted {
+                role: Role::Supervisor,
+                scope: Scope::Global,
+            };
+
+            let res = send(&store, access, Some(session_id)).await;
+
+            assert_eq!(res.status(), StatusCode::OK);
+        }
+
         mod session_lifetime {
             use std::time::Duration;
 
@@ -624,6 +674,201 @@ mod tests {
         #[tokio::test]
         async fn uid_with_whitespace_is_bad_request() {
             assert_bad_request(" 4A1B2C3D4E5F6").await;
+        }
+    }
+
+    mod badge_login {
+        use std::assert_matches;
+
+        use axum::http::header::{CONTENT_TYPE, SET_COOKIE};
+        use indoc::indoc;
+
+        use super::*;
+        use crate::auth::access::{Role, Scope};
+        use crate::auth::users::{UserAccess, lookup_access};
+        use crate::test_support::TestDb;
+
+        /// Badge UID, in ISO byte order as sent by readers.
+        const UID: &str = "04A1B2C3D4E5F6";
+        /// Big-endian value of the UID in ISO byte order, as stored.
+        const UID_VALUE: u64 = 0x04A1B2C3D4E5F6;
+
+        /// Insert a fresh badges snapshot with the test badge, whose holder
+        /// has a raw employee ID matching [`EMPLOYEE_ID`] once normalized.
+        async fn insert_badge(db: &TestDb) {
+            db.client()
+                .query(indoc! {"
+                    INSERT INTO badges
+                        (uid, badge_number, employee_id, display_name, enabled, synchronized_at)
+                    VALUES (?, 1001, ' 0012345 ', 'John Doe', true, now())
+                "})
+                .bind(UID_VALUE)
+                .execute()
+                .await
+                .expect("inserting badge should not fail");
+        }
+
+        /// Insert a `users` row for the test user, with global scope.
+        async fn insert_user(db: &TestDb, enabled: bool, role: &str) {
+            db.client()
+                .query(indoc! {"
+                    INSERT INTO users
+                        (employee_id, enabled, role, scope_type, line_ids, updated_by)
+                    VALUES (?, ?, ?, 'Global', [], 'test')
+                "})
+                .bind(EMPLOYEE_ID)
+                .bind(enabled)
+                .bind(role)
+                .execute()
+                .await
+                .expect("inserting user should not fail");
+        }
+
+        /// Build the authentication router on the test database.
+        fn test_router(db: &TestDb, store: &MemoryStore) -> Router {
+            let db = Database::from_client(db.client().clone());
+            let access = AccessCache::new(db.clone());
+            router()
+                .with_state(AuthState { db, access })
+                .layer(SessionManagerLayer::new(store.clone()))
+        }
+
+        async fn send(router: &Router, req: Request<Body>) -> Response {
+            router
+                .clone()
+                .oneshot(req)
+                .await
+                .expect("handler should not fail")
+        }
+
+        /// Send a badge login request for the test badge.
+        async fn login(router: &Router) -> Response {
+            let req = Request::post("/badge")
+                .header(CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({ "uid": UID }).to_string()))
+                .expect("building the request should not fail");
+            send(router, req).await
+        }
+
+        /// Session cookie set by a response, as a `Cookie` header value.
+        fn session_cookie(res: &Response) -> String {
+            let set_cookie = res
+                .headers()
+                .get(SET_COOKIE)
+                .expect("session cookie should be set")
+                .to_str()
+                .expect("session cookie should be valid text");
+            set_cookie
+                .split(';')
+                .next()
+                .expect("session cookie should have a value")
+                .to_owned()
+        }
+
+        async fn lookup(db: &TestDb) -> UserAccess {
+            lookup_access(db.client(), EMPLOYEE_ID)
+                .await
+                .expect("lookup should not fail")
+        }
+
+        /// The registration must also reach the access cache: the request
+        /// following the login must not be denied.
+        #[tokio::test]
+        #[ignore = "requires ClickHouse, run with `mise run test:cargo`"]
+        async fn first_login_registers_operator() {
+            let db = TestDb::new().await;
+            insert_badge(&db).await;
+            let store = MemoryStore::default();
+            let router = test_router(&db, &store);
+
+            let res = login(&router).await;
+
+            assert_eq!(res.status(), StatusCode::OK);
+            let cookie = session_cookie(&res);
+            assert_eq!(
+                body(res).await,
+                concat!(
+                    r#"{"employeeId":"12345","displayName":"John Doe","authMethod":"badge","#,
+                    r#""role":"operator","scope":{"type":"lines","lineIds":[]}}"#,
+                )
+            );
+            assert_matches!(
+                lookup(&db).await,
+                UserAccess::Granted { role: Role::Operator, scope: Scope::Lines(lines) }
+                    if lines.is_empty()
+            );
+
+            let req = Request::get("/me")
+                .header(COOKIE, cookie)
+                .body(Body::empty())
+                .expect("building the request should not fail");
+            let res = send(&router, req).await;
+            assert_eq!(res.status(), StatusCode::OK);
+            db.drop().await;
+        }
+
+        #[tokio::test]
+        #[ignore = "requires ClickHouse, run with `mise run test:cargo`"]
+        async fn granted_role_is_kept() {
+            let db = TestDb::new().await;
+            insert_badge(&db).await;
+            insert_user(&db, true, "LineLeader").await;
+            let store = MemoryStore::default();
+
+            let res = login(&test_router(&db, &store)).await;
+
+            assert_eq!(res.status(), StatusCode::OK);
+            assert_matches!(
+                lookup(&db).await,
+                UserAccess::Granted {
+                    role: Role::LineLeader,
+                    scope: Scope::Global
+                }
+            );
+            db.drop().await;
+        }
+
+        #[tokio::test]
+        #[ignore = "requires ClickHouse, run with `mise run test:cargo`"]
+        async fn higher_role_is_forbidden() {
+            let db = TestDb::new().await;
+            insert_badge(&db).await;
+            insert_user(&db, true, "Supervisor").await;
+            let store = MemoryStore::default();
+
+            let res = login(&test_router(&db, &store)).await;
+
+            assert_eq!(res.status(), StatusCode::FORBIDDEN);
+            assert!(
+                res.headers().get(SET_COOKIE).is_none(),
+                "no session should be created"
+            );
+            assert_eq!(body(res).await, "role requires SSO login");
+            assert_matches!(
+                lookup(&db).await,
+                UserAccess::Granted {
+                    role: Role::Supervisor,
+                    ..
+                }
+            );
+            db.drop().await;
+        }
+
+        /// A disabled user must not be registered again as an operator.
+        #[tokio::test]
+        #[ignore = "requires ClickHouse, run with `mise run test:cargo`"]
+        async fn disabled_access_is_forbidden() {
+            let db = TestDb::new().await;
+            insert_badge(&db).await;
+            insert_user(&db, false, "Operator").await;
+            let store = MemoryStore::default();
+
+            let res = login(&test_router(&db, &store)).await;
+
+            assert_eq!(res.status(), StatusCode::FORBIDDEN);
+            assert_eq!(body(res).await, "no application access");
+            assert_matches!(lookup(&db).await, UserAccess::Disabled);
+            db.drop().await;
         }
     }
 

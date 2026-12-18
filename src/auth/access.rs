@@ -93,11 +93,8 @@ impl AccessCache {
 
         Ok(access)
     }
-}
 
-#[cfg(test)]
-impl AccessCache {
-    /// Insert user access rights in cache, for tests.
+    /// Insert user access rights in cache.
     pub(super) async fn insert(&self, employee_id: &str, access: UserAccess) {
         self.cache.insert(employee_id.to_owned(), access).await;
     }

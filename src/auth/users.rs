@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use clickhouse::error::Result as DbResult;
 use clickhouse::{Client, Row};
 use serde::{Deserialize, Serialize};
@@ -7,7 +9,6 @@ use super::access::{Role, Scope};
 
 /// A row of `users` table.
 #[derive(Debug, Row, Serialize)]
-#[expect(dead_code, reason = "users administration not implemented yet")]
 struct UserRow {
     employee_id: String,
     enabled: bool,
@@ -86,6 +87,41 @@ pub(super) async fn lookup_access(client: &Client, employee_id: &str) -> DbResul
     Ok(fetched.into())
 }
 
+/// Author of the `users` rows inserted by [`register_operator`], telling
+/// automatic registrations apart from changes made by a person.
+const REGISTRATION_AUTHOR: &str = "badge-login";
+
+/// Register a user as an operator without any line, at their first badge
+/// login, so that an administrator can then assign their scope.
+///
+/// # Errors
+///
+/// Returns an error if the database insert fails.
+pub(super) async fn register_operator(client: &Client, employee_id: &str) -> DbResult<UserAccess> {
+    const INSERT_TIMEOUT: Option<Duration> = Some(Duration::from_secs(5));
+
+    let row = UserRow {
+        employee_id: employee_id.into(),
+        enabled: true,
+        role: Role::Operator,
+        scope_type: ScopeType::Lines,
+        line_ids: vec![],
+        updated_by: REGISTRATION_AUTHOR.into(),
+    };
+
+    let mut insert = client
+        .insert::<UserRow>("users")
+        .await?
+        .with_timeouts(INSERT_TIMEOUT, INSERT_TIMEOUT);
+    insert.write(&row).await?;
+    insert.end().await?;
+
+    Ok(UserAccess::Granted {
+        role: row.role,
+        scope: (row.scope_type, row.line_ids).into(),
+    })
+}
+
 /// Storage representation of [`Role`] as `role` column `Enum8` values.
 mod role_enum8 {
     use serde::de::{Error as _, Unexpected};
@@ -94,7 +130,6 @@ mod role_enum8 {
     use crate::auth::access::Role;
 
     /// Serialize a role as its `Enum8` value.
-    #[expect(dead_code, reason = "users administration not implemented yet")]
     pub(super) fn serialize<S: Serializer>(role: &Role, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.serialize_i8(*role as i8)
     }
@@ -312,6 +347,49 @@ mod tests {
                 UserAccess::Granted { role: Role::LineLeader, scope: Scope::Lines(lines) }
                     if lines == ["L1", "L2"]
             );
+            db.drop().await;
+        }
+
+        #[tokio::test]
+        #[ignore = "requires ClickHouse, run with `mise run test:cargo`"]
+        async fn registered_operator_has_no_lines() {
+            let db = TestDb::new().await;
+
+            let access = register_operator(db.client(), "1234")
+                .await
+                .expect("registering operator should not fail");
+
+            assert_matches!(
+                access,
+                UserAccess::Granted { role: Role::Operator, scope: Scope::Lines(lines) }
+                    if lines.is_empty()
+            );
+            assert_matches!(
+                lookup(&db, "1234").await,
+                UserAccess::Granted { role: Role::Operator, scope: Scope::Lines(lines) }
+                    if lines.is_empty()
+            );
+            db.drop().await;
+        }
+
+        /// Automatic registrations must not pass for a human change.
+        #[tokio::test]
+        #[ignore = "requires ClickHouse, run with `mise run test:cargo`"]
+        async fn registration_author() {
+            let db = TestDb::new().await;
+
+            register_operator(db.client(), "1234")
+                .await
+                .expect("registering operator should not fail");
+
+            let updated_by = db
+                .client()
+                .query("SELECT updated_by FROM users_current WHERE employee_id = ?")
+                .bind("1234")
+                .fetch_one::<String>()
+                .await
+                .expect("reading author should not fail");
+            assert_eq!(updated_by, "badge-login");
             db.drop().await;
         }
 
