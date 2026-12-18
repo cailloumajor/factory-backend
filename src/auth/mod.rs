@@ -1,3 +1,55 @@
+//! Authentication of users, and resolution of their access rights.
+//!
+//! # Login methods
+//!
+//! Users log in with either of two methods, each resolving to an employee ID:
+//!
+//! - **SSO** (`GET /auth/sso`), from domain workstations: the SPNEGO
+//!   middleware (see [`spnego`]) authenticates the Kerberos principal, which
+//!   is looked up in the Active Directory users snapshot (see [`ldap`]).
+//! - **Badge** (`POST /auth/badge`), from line-side stations: the badge UID
+//!   sent by the card reader is looked up in the badges snapshot (see
+//!   [`badge`](mod@badge)).
+//!
+//! # Directory snapshots
+//!
+//! Both sources are synchronized every 5 minutes by background tasks (see
+//! [`AuthTasks`]), each run inserting a full snapshot in ClickHouse. Lookups
+//! read the latest snapshot only, so that removed users are no longer found.
+//! A snapshot older than 24 hours makes logins with its method unavailable
+//! (503), rather than denying users because of a stalled synchronization.
+//!
+//! # Identity and access rights
+//!
+//! The session stores the user's identity only (see [`session`]). Access
+//! rights (role and scope) come from the `users` table (see [`users`]) and
+//! are checked again on every request by the [`CurrentUser`] extractor,
+//! through a cache bounding revocation delay to one minute (see [`access`]).
+//! Denied access ends the session.
+//!
+//! Sessions have an absolute lifetime, since the directories are only checked
+//! at login: 60 minutes for SSO, 15 minutes for badges. The frontend renews
+//! expired SSO sessions transparently by calling `/auth/sso` again.
+//!
+//! # Badge restrictions
+//!
+//! Badge UIDs can be read or cloned, so badges are weaker than SSO:
+//!
+//! - badge sessions are restricted to operator and line leader roles, higher
+//!   roles must log in with SSO;
+//! - users without access rights are registered at their first badge login,
+//!   as operators without any line, for an administrator to assign their
+//!   scope. Users without access rights are denied SSO login.
+//!
+//! # Routes
+//!
+//! | Route | Description |
+//! |---|---|
+//! | `GET /auth/me` | Current user with their access rights, 401 if not logged |
+//! | `GET /auth/sso` | SSO login |
+//! | `POST /auth/badge` | Badge login, with `{ "uid": "<14 hexadecimal digits>" }` |
+//! | `POST /auth/logout` | Logout, idempotent |
+
 use anyhow::Context as _;
 use axum::extract::{FromRef, State};
 use axum::http::header::CACHE_CONTROL;
