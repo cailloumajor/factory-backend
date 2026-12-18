@@ -11,6 +11,7 @@ use self::auth::AuthConfig;
 use self::db::{Database, DatabaseConfig, DatabaseTlsConfig, check_migrations};
 use self::signals::spawn_signals_handler;
 
+mod admin;
 mod auth;
 mod db;
 mod routes;
@@ -71,7 +72,7 @@ async fn main() -> anyhow::Result<()> {
         .with_context(|| format!("failed to listen on {}", args.listen))?;
     info!(address = %args.listen, "listening");
 
-    let router = routes::app(auth_state);
+    let router = routes::app(db, auth_state);
     axum::serve(listener, router)
         .with_graceful_shutdown(shutdown_token.cancelled_owned())
         .await
