@@ -94,7 +94,7 @@ async fn resolve_current_user(
         .await
         .map_err(|err| InternalServerError(err).into_response())?;
 
-    match check_application_access(access) {
+    match check_application_access(access, user.auth_method) {
         Ok((role, scope)) => Ok(CurrentUser::new(user, role, scope)),
         Err(resp) => {
             logout(session)
@@ -105,12 +105,20 @@ async fn resolve_current_user(
     }
 }
 
-/// Check application access lookup outcome, returning the user's role and
-/// scope, or the response denying access.
+/// Check application access lookup outcome for provided authentication
+/// method, returning the user's role and scope, or the response denying
+/// access.
 ///
-/// Both denial cases share the same response: they make no difference to the
-/// user, only logs tell them apart.
-pub(super) fn check_application_access(access: UserAccess) -> Result<(Role, Scope), Response> {
+/// Missing and disabled access share the same response: they make no
+/// difference to the user, only logs tell them apart. Badge sessions are
+/// restricted to operator and line leader roles, since badge UIDs can be
+/// read or cloned: higher roles must log in with SSO.
+pub(super) fn check_application_access(
+    access: UserAccess,
+    auth_method: AuthMethod,
+) -> Result<(Role, Scope), Response> {
+    const ALLOWED_BADGE_ROLES: &[Role] = &[Role::Operator, Role::LineLeader];
+
     match access {
         UserAccess::NoAccess => {
             warn!(msg = "no application access granted to user");
@@ -120,7 +128,14 @@ pub(super) fn check_application_access(access: UserAccess) -> Result<(Role, Scop
             info!(msg = "application access disabled for user");
             Err((StatusCode::FORBIDDEN, "no application access").into_response())
         }
-        UserAccess::Granted { role, scope } => Ok((role, scope)),
+        UserAccess::Granted { role, scope } => {
+            if auth_method == AuthMethod::Badge && !ALLOWED_BADGE_ROLES.contains(&role) {
+                info!(msg = "role requires SSO login", ?role);
+                Err((StatusCode::FORBIDDEN, "role requires SSO login").into_response())
+            } else {
+                Ok((role, scope))
+            }
+        }
     }
 }
 
@@ -142,35 +157,85 @@ mod tests {
                 .expect("decoding body should not fail")
         }
 
+        /// Roles that badge sessions are allowed to hold.
+        const BADGE_ROLES: [Role; 2] = [Role::Operator, Role::LineLeader];
+
+        /// All the roles, from their `Enum8` values.
+        fn all_roles() -> Vec<Role> {
+            let roles: Vec<Role> = (1..=i8::MAX).filter_map(Role::from_repr).collect();
+            assert!(!roles.is_empty(), "roles should be found");
+            roles
+        }
+
+        fn granted(role: Role) -> UserAccess {
+            UserAccess::Granted {
+                role,
+                scope: Scope::Lines(vec!["L1".to_owned(), "L2".to_owned()]),
+            }
+        }
+
         #[tokio::test]
         async fn no_access_is_forbidden() {
-            let res = check_application_access(UserAccess::NoAccess).unwrap_err();
+            for auth_method in [AuthMethod::Sso, AuthMethod::Badge] {
+                let res = check_application_access(UserAccess::NoAccess, auth_method).unwrap_err();
 
-            assert_eq!(res.status(), StatusCode::FORBIDDEN);
-            assert_eq!(body(res).await, "no application access");
+                assert_eq!(res.status(), StatusCode::FORBIDDEN, "{auth_method:?}");
+                assert_eq!(body(res).await, "no application access", "{auth_method:?}");
+            }
         }
 
         #[tokio::test]
         async fn disabled_is_forbidden() {
-            let res = check_application_access(UserAccess::Disabled).unwrap_err();
+            for auth_method in [AuthMethod::Sso, AuthMethod::Badge] {
+                let res = check_application_access(UserAccess::Disabled, auth_method).unwrap_err();
 
-            assert_eq!(res.status(), StatusCode::FORBIDDEN);
-            assert_eq!(body(res).await, "no application access");
+                assert_eq!(res.status(), StatusCode::FORBIDDEN, "{auth_method:?}");
+                assert_eq!(body(res).await, "no application access", "{auth_method:?}");
+            }
         }
 
         #[test]
         fn granted_returns_role_and_scope() {
-            let access = UserAccess::Granted {
-                role: Role::Supervisor,
-                scope: Scope::Lines(vec!["L1".to_owned(), "L2".to_owned()]),
-            };
-
-            let (role, scope) = check_application_access(access)
-                .map_err(|res| res.status())
-                .expect("granted user should be accepted");
+            let (role, scope) =
+                check_application_access(granted(Role::Supervisor), AuthMethod::Sso)
+                    .map_err(|res| res.status())
+                    .expect("granted user should be accepted");
 
             assert_eq!(role, Role::Supervisor);
             assert_matches!(scope, Scope::Lines(lines) if lines == ["L1", "L2"]);
+        }
+
+        #[test]
+        fn every_role_is_allowed_with_sso() {
+            for role in all_roles() {
+                let result = check_application_access(granted(role), AuthMethod::Sso);
+
+                assert_matches!(result, Ok((read, _)) if read == role, "{role:?}");
+            }
+        }
+
+        #[test]
+        fn badge_roles_are_allowed_with_badge() {
+            for role in BADGE_ROLES {
+                let result = check_application_access(granted(role), AuthMethod::Badge);
+
+                assert_matches!(result, Ok((read, _)) if read == role, "{role:?}");
+            }
+        }
+
+        /// Badge UIDs can be read or cloned: higher roles must use SSO.
+        #[tokio::test]
+        async fn other_roles_are_forbidden_with_badge() {
+            let other_roles = all_roles()
+                .into_iter()
+                .filter(|role| !BADGE_ROLES.contains(role));
+
+            for role in other_roles {
+                let res = check_application_access(granted(role), AuthMethod::Badge).unwrap_err();
+
+                assert_eq!(res.status(), StatusCode::FORBIDDEN, "{role:?}");
+                assert_eq!(body(res).await, "role requires SSO login", "{role:?}");
+            }
         }
     }
 }

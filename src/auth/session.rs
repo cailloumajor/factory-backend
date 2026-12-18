@@ -57,7 +57,7 @@ impl SessionUser {
 }
 
 /// Authentication method.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) enum AuthMethod {
     /// Single sign-on with SPNEGO, from domain workstations.
