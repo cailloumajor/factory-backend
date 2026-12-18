@@ -11,11 +11,12 @@ use tower_sessions::Session;
 use tracing::field::{Empty, display};
 use tracing::{Span, error, info, instrument, warn};
 
+use crate::users::{UserAccess, register_operator};
+
 use super::AuthState;
 use super::badge::{self, BadgeLookup, Uid};
 use super::current_user::{CurrentUser, check_application_access};
 use super::session::{self, AuthMethod, SessionUser};
-use super::users::{self, UserAccess};
 
 /// Check badge lookup outcome for login, returning the user's employee ID
 /// and display name, or the response denying access.
@@ -81,7 +82,7 @@ pub(super) async fn handler(
         .map_err(|err| InternalServerError(err).into_response())?
     {
         UserAccess::NoAccess => {
-            let access = users::register_operator(&auth.db.client(), &employee_id)
+            let access = register_operator(&auth.db.client(), &employee_id)
                 .await
                 .map_err(|err| InternalServerError(err).into_response())?;
             auth.access.insert(&employee_id, access.clone()).await;
@@ -240,9 +241,8 @@ mod tests {
         use indoc::indoc;
 
         use super::*;
-        use crate::auth::access::{Role, Scope};
-        use crate::auth::users::{UserAccess, lookup_access};
         use crate::test_support::TestDb;
+        use crate::users::{Role, Scope, lookup_access};
 
         /// Badge UID, in ISO byte order as sent by readers.
         const UID: &str = "04A1B2C3D4E5F6";

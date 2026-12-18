@@ -22,8 +22,8 @@
 //! # Identity and access rights
 //!
 //! The session stores the user's identity only (see [`session`]). Access
-//! rights (role and scope) come from the `users` table (see [`users`]) and
-//! are checked again on every request by the
+//! rights (role and scope) come from the `users` table (see [`users`](crate::users))
+//! and are checked again on every request by the
 //! [`CurrentUser`](current_user::CurrentUser) extractor, through a cache
 //! bounding revocation delay to one minute (see [`access`]). Denied access
 //! ends the session.
@@ -78,7 +78,6 @@ mod session;
 mod spnego;
 mod sso;
 mod sync_task;
-mod users;
 
 /// Authentication configuration.
 #[derive(Args)]

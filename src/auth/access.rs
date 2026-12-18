@@ -3,41 +3,12 @@ use std::time::Duration;
 
 use clickhouse::error::Error as DbError;
 use moka::future::Cache;
-use serde::{Deserialize, Serialize};
-use strum::FromRepr;
 
 use crate::db::Database;
-
-use super::users::{UserAccess, lookup_access};
+use crate::users::{UserAccess, lookup_access};
 
 /// Time-to-live of the access cache.
 const ACCESS_TTL: Duration = Duration::from_secs(60);
-
-/// Valid user roles for this application.
-///
-/// Discriminants are the `users.role` column `Enum8` values.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, FromRepr)]
-#[serde(rename_all = "camelCase")]
-#[repr(i8)]
-pub(crate) enum Role {
-    Operator = 1,
-    LineLeader = 2,
-    Supervisor = 3,
-    AreaManager = 4,
-    Maintenance = 5,
-    Quality = 6,
-    Admin = 7,
-}
-
-/// Authorization scope for a user.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(tag = "type", content = "lineIds", rename_all = "camelCase")]
-pub(crate) enum Scope {
-    /// Specific production lines.
-    Lines(Vec<String>),
-    /// All the production lines.
-    Global,
-}
 
 /// Cache of users access rights, bounding revocation delay to its TTL.
 #[derive(Clone)]
