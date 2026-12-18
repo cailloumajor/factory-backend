@@ -31,11 +31,7 @@ where
 
 impl AdminUser {
     /// Employee ID of the administrator, to record as the author of changes.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "used by the upcoming user update route")
-    )]
-    pub(super) fn employee_id(&self) -> &str {
+    pub(crate) fn employee_id(&self) -> &str {
         self.0.employee_id()
     }
 }

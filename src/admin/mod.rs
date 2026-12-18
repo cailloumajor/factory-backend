@@ -16,7 +16,9 @@ where
     Database: FromRef<S>,
 {
     protect(
-        Router::new().route("/users", routing::get(users::list)),
+        Router::new()
+            .route("/users", routing::get(users::list))
+            .route("/users/{employee_id}", routing::put(users::update)),
         state,
     )
 }
@@ -49,7 +51,9 @@ mod tests {
 
     use super::*;
     use crate::auth::AuthState;
-    use crate::auth::test_support::{EMPLOYEE_ID, create_session, session_user_logged_at};
+    use crate::auth::test_support::{
+        EMPLOYEE_ID, create_session, session_of, session_user_logged_at,
+    };
     use crate::db::Database;
     use crate::test_support::{TestDb, body};
 
@@ -344,6 +348,416 @@ mod tests {
                     },
                 ])
             );
+            db.drop().await;
+        }
+    }
+
+    mod update_user {
+        use axum::http::header::CONTENT_TYPE;
+
+        use super::*;
+
+        /// Employee ID of the user whose rights are updated.
+        const TARGET: &str = "23456";
+
+        /// Insert the administrator sending the requests.
+        async fn insert_admin(db: &TestDb) {
+            insert_user(
+                db,
+                EMPLOYEE_ID,
+                true,
+                "Admin",
+                GLOBAL,
+                "2026-01-01 00:00:00",
+            )
+            .await;
+        }
+
+        /// Build a `PUT` request updating provided user, with a session of
+        /// provided user logged in with SSO.
+        async fn put_request(
+            store: &MemoryStore,
+            logged: &str,
+            employee_id: &str,
+            body: Value,
+        ) -> Request<Body> {
+            let session_id = create_session(store, session_of(logged, "sso")).await;
+            Request::put(format!("/admin/users/{employee_id}"))
+                .header(COOKIE, format!("id={session_id}"))
+                .header(CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string()))
+                .expect("building the request should not fail")
+        }
+
+        /// Application router, with the authentication and administration
+        /// routes sharing provided state and session store.
+        fn app(state: TestState, store: &MemoryStore) -> Router {
+            Router::new()
+                .nest("/auth", crate::auth::router())
+                .nest("/admin", router(state.clone()))
+                .with_state(state)
+                .layer(SessionManagerLayer::new(store.clone()))
+        }
+
+        async fn send(app: &Router, req: Request<Body>) -> Response {
+            app.clone()
+                .oneshot(req)
+                .await
+                .expect("handler should not fail")
+        }
+
+        /// Update provided user as the administrator.
+        async fn put(db: &TestDb, employee_id: &str, body: Value) -> Response {
+            let store = MemoryStore::default();
+            let req = put_request(&store, EMPLOYEE_ID, employee_id, body).await;
+            send(&app(test_state(db), &store), req).await
+        }
+
+        /// Number of `users` rows of provided user.
+        async fn row_count(db: &TestDb, employee_id: &str) -> u64 {
+            db.client()
+                .query("SELECT count() FROM users WHERE employee_id = ?")
+                .bind(employee_id)
+                .fetch_one::<u64>()
+                .await
+                .expect("counting rows should not fail")
+        }
+
+        /// Listed entry of provided user.
+        async fn listed(db: &TestDb, employee_id: &str) -> Value {
+            let res = get(db, "/users", true).await;
+            assert_eq!(res.status(), StatusCode::OK);
+            let Value::Array(users) = json_body(res).await else {
+                panic!("users list should be an array");
+            };
+            users
+                .into_iter()
+                .find(|user| user["employeeId"] == employee_id)
+                .expect("user should be listed")
+        }
+
+        /// Assert that the response is an unprocessable entity with provided
+        /// message, and that no row was inserted for provided user.
+        async fn assert_rejected(
+            db: &TestDb,
+            res: Response,
+            employee_id: &str,
+            rows: u64,
+            msg: &str,
+        ) {
+            assert_eq!(res.status(), StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(body(res).await, msg);
+            assert_eq!(
+                row_count(db, employee_id).await,
+                rows,
+                "no row should be inserted"
+            );
+        }
+
+        #[tokio::test]
+        #[ignore = "requires ClickHouse, run with `mise run test:cargo`"]
+        async fn non_admin_is_forbidden() {
+            let db = TestDb::new().await;
+            insert_user(
+                &db,
+                EMPLOYEE_ID,
+                true,
+                "Supervisor",
+                GLOBAL,
+                "2026-01-01 00:00:00",
+            )
+            .await;
+            let body =
+                json!({ "enabled": true, "role": "operator", "scope": { "type": "global" } });
+
+            let res = put(&db, TARGET, body).await;
+
+            assert_eq!(res.status(), StatusCode::FORBIDDEN);
+            assert_eq!(row_count(&db, TARGET).await, 0);
+            db.drop().await;
+        }
+
+        /// A new row is inserted, authored by the administrator: the history
+        /// of rights is kept.
+        #[tokio::test]
+        #[ignore = "requires ClickHouse, run with `mise run test:cargo`"]
+        async fn updates_rights() {
+            let db = TestDb::new().await;
+            insert_admin(&db).await;
+            insert_user(
+                &db,
+                TARGET,
+                true,
+                "Operator",
+                ("Lines", &["L1"]),
+                "2026-01-01 00:00:00",
+            )
+            .await;
+            insert_badge(&db, 2, TARGET, "ROE Jane").await;
+            let body = json!({
+                "enabled": true,
+                "role": "lineLeader",
+                "scope": { "type": "lines", "lineIds": ["L1", "L2"] },
+            });
+
+            let res = put(&db, TARGET, body).await;
+
+            assert_eq!(res.status(), StatusCode::OK);
+            let mut entry = json_body(res).await;
+            assert!(entry["updatedAt"].is_string(), "update time should be set");
+            entry["updatedAt"] = Value::Null;
+            assert_eq!(
+                entry,
+                json!({
+                    "employeeId": TARGET,
+                    "displayName": "ROE Jane",
+                    "enabled": true,
+                    "role": "lineLeader",
+                    "scope": { "type": "lines", "lineIds": ["L1", "L2"] },
+                    "updatedAt": null,
+                    "updatedBy": EMPLOYEE_ID,
+                })
+            );
+            assert_eq!(listed(&db, TARGET).await["role"], "lineLeader");
+            assert_eq!(row_count(&db, TARGET).await, 2);
+            db.drop().await;
+        }
+
+        #[tokio::test]
+        #[ignore = "requires ClickHouse, run with `mise run test:cargo`"]
+        async fn grants_rights_to_new_user() {
+            let db = TestDb::new().await;
+            insert_admin(&db).await;
+            insert_ldap_user(&db, TARGET, "Jane Roe").await;
+            let body =
+                json!({ "enabled": true, "role": "supervisor", "scope": { "type": "global" } });
+
+            let res = put(&db, TARGET, body).await;
+
+            assert_eq!(res.status(), StatusCode::OK);
+            let entry = listed(&db, TARGET).await;
+            assert_eq!(entry["role"], "supervisor");
+            assert_eq!(entry["scope"], json!({ "type": "global" }));
+            db.drop().await;
+        }
+
+        #[tokio::test]
+        #[ignore = "requires ClickHouse, run with `mise run test:cargo`"]
+        async fn disables_user() {
+            let db = TestDb::new().await;
+            insert_admin(&db).await;
+            insert_user(
+                &db,
+                TARGET,
+                true,
+                "Operator",
+                ("Lines", &["L1"]),
+                "2026-01-01 00:00:00",
+            )
+            .await;
+            let body = json!({
+                "enabled": false,
+                "role": "operator",
+                "scope": { "type": "lines", "lineIds": ["L1"] },
+            });
+
+            let res = put(&db, TARGET, body).await;
+
+            assert_eq!(res.status(), StatusCode::OK);
+            assert_eq!(listed(&db, TARGET).await["enabled"], false);
+            db.drop().await;
+        }
+
+        /// Users registered at their first badge login wait for their lines
+        /// as operators without any line.
+        #[tokio::test]
+        #[ignore = "requires ClickHouse, run with `mise run test:cargo`"]
+        async fn operator_may_have_no_line() {
+            let db = TestDb::new().await;
+            insert_admin(&db).await;
+            let body = json!({
+                "enabled": true,
+                "role": "operator",
+                "scope": { "type": "lines", "lineIds": [] },
+            });
+
+            let res = put(&db, TARGET, body).await;
+
+            assert_eq!(res.status(), StatusCode::OK);
+            db.drop().await;
+        }
+
+        #[tokio::test]
+        #[ignore = "requires ClickHouse, run with `mise run test:cargo`"]
+        async fn other_roles_need_lines() {
+            let db = TestDb::new().await;
+            insert_admin(&db).await;
+            let body = json!({
+                "enabled": true,
+                "role": "lineLeader",
+                "scope": { "type": "lines", "lineIds": [] },
+            });
+
+            let res = put(&db, TARGET, body).await;
+
+            assert_rejected(
+                &db,
+                res,
+                TARGET,
+                0,
+                "lines scope requires at least one line",
+            )
+            .await;
+            db.drop().await;
+        }
+
+        /// Roles above line leader are denied with badges: they are only
+        /// usable with an Active Directory account.
+        #[tokio::test]
+        #[ignore = "requires ClickHouse, run with `mise run test:cargo`"]
+        async fn higher_role_requires_directory_account() {
+            let db = TestDb::new().await;
+            insert_admin(&db).await;
+            insert_badge(&db, 2, TARGET, "ROE Jane").await;
+            let body =
+                json!({ "enabled": true, "role": "supervisor", "scope": { "type": "global" } });
+
+            let res = put(&db, TARGET, body).await;
+
+            assert_rejected(&db, res, TARGET, 0, "role requires a directory account").await;
+            db.drop().await;
+        }
+
+        /// Directory accounts are matched on normalized employee IDs.
+        #[tokio::test]
+        #[ignore = "requires ClickHouse, run with `mise run test:cargo`"]
+        async fn directory_account_is_matched_on_normalized_employee_id() {
+            let db = TestDb::new().await;
+            insert_admin(&db).await;
+            insert_ldap_user(&db, " 0023456", "Jane Roe").await;
+            let body =
+                json!({ "enabled": true, "role": "supervisor", "scope": { "type": "global" } });
+
+            let res = put(&db, TARGET, body).await;
+
+            assert_eq!(res.status(), StatusCode::OK);
+            db.drop().await;
+        }
+
+        /// Administrators can't lock themselves out, which also guarantees
+        /// that an enabled administrator remains.
+        #[tokio::test]
+        #[ignore = "requires ClickHouse, run with `mise run test:cargo`"]
+        async fn own_administration_rights_cannot_be_removed() {
+            let db = TestDb::new().await;
+            insert_admin(&db).await;
+            insert_ldap_user(&db, EMPLOYEE_ID, "John Doe").await;
+            let bodies = [
+                json!({ "enabled": false, "role": "admin", "scope": { "type": "global" } }),
+                json!({ "enabled": true, "role": "supervisor", "scope": { "type": "global" } }),
+            ];
+
+            for body in bodies {
+                let res = put(&db, EMPLOYEE_ID, body).await;
+
+                assert_rejected(
+                    &db,
+                    res,
+                    EMPLOYEE_ID,
+                    1,
+                    "cannot remove own administration rights",
+                )
+                .await;
+            }
+            db.drop().await;
+        }
+
+        #[tokio::test]
+        #[ignore = "requires ClickHouse, run with `mise run test:cargo`"]
+        async fn own_scope_can_be_changed() {
+            let db = TestDb::new().await;
+            insert_admin(&db).await;
+            insert_ldap_user(&db, EMPLOYEE_ID, "John Doe").await;
+            let body = json!({
+                "enabled": true,
+                "role": "admin",
+                "scope": { "type": "lines", "lineIds": ["L1"] },
+            });
+
+            let res = put(&db, EMPLOYEE_ID, body).await;
+
+            assert_eq!(res.status(), StatusCode::OK);
+            db.drop().await;
+        }
+
+        /// `users` stores normalized employee IDs: others would create rows
+        /// that no lookup matches.
+        #[tokio::test]
+        #[ignore = "requires ClickHouse, run with `mise run test:cargo`"]
+        async fn non_normalized_employee_id_is_rejected() {
+            let db = TestDb::new().await;
+            insert_admin(&db).await;
+            let body =
+                json!({ "enabled": true, "role": "operator", "scope": { "type": "global" } });
+
+            let res = put(&db, "0023456", body).await;
+
+            assert_rejected(&db, res, "0023456", 0, "employee ID must be normalized").await;
+            db.drop().await;
+        }
+
+        #[tokio::test]
+        #[ignore = "requires ClickHouse, run with `mise run test:cargo`"]
+        async fn unknown_role_is_rejected() {
+            let db = TestDb::new().await;
+            insert_admin(&db).await;
+            let body = json!({ "enabled": true, "role": "boss", "scope": { "type": "global" } });
+
+            let res = put(&db, TARGET, body).await;
+
+            assert_eq!(res.status(), StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(row_count(&db, TARGET).await, 0);
+            db.drop().await;
+        }
+
+        /// The access cache is updated: the change applies to the next request
+        /// of the user, rather than after the cache time-to-live.
+        #[tokio::test]
+        #[ignore = "requires ClickHouse, run with `mise run test:cargo`"]
+        async fn change_applies_immediately() {
+            let db = TestDb::new().await;
+            insert_admin(&db).await;
+            insert_user(
+                &db,
+                TARGET,
+                true,
+                "Operator",
+                ("Lines", &["L1"]),
+                "2026-01-01 00:00:00",
+            )
+            .await;
+            let store = MemoryStore::default();
+            let app = app(test_state(&db), &store);
+            let target_session = create_session(&store, session_of(TARGET, "badge")).await;
+            let me = || {
+                Request::get("/auth/me")
+                    .header(COOKIE, format!("id={target_session}"))
+                    .body(Body::empty())
+                    .expect("building the request should not fail")
+            };
+            // Cache the current rights of the user.
+            assert_eq!(send(&app, me()).await.status(), StatusCode::OK);
+            let body = json!({
+                "enabled": false,
+                "role": "operator",
+                "scope": { "type": "lines", "lineIds": ["L1"] },
+            });
+            let req = put_request(&store, EMPLOYEE_ID, TARGET, body).await;
+            assert_eq!(send(&app, req).await.status(), StatusCode::OK);
+
+            let res = send(&app, me()).await;
+
+            assert_eq!(res.status(), StatusCode::FORBIDDEN);
             db.drop().await;
         }
     }

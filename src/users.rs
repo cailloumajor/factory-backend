@@ -36,6 +36,11 @@ pub(crate) enum Role {
 }
 
 impl Role {
+    /// Returns whether this role is allowed to login with badge.
+    pub(crate) fn can_login_with_badge(&self) -> bool {
+        matches!(self, Self::Operator | Self::LineLeader)
+    }
+
     /// Returns whether this role is allowed to manage users.
     pub(crate) fn can_manage_users(self) -> bool {
         matches!(self, Self::Admin)
