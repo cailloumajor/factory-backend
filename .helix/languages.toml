@@ -21,6 +21,10 @@ language-servers = ["sqruff"]
 command = "mpls"
 args = ["--enable-emoji", "--full-sync"]
 
+[language-server.pkl-lsp]
+command = "pkl-lsp"
+args = ["--stdio"]
+
 [language-server.rumdl]
 command = "rumdl"
 args = ["server"]
