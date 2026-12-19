@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.2](https://github.com/cailloumajor/factory-backend/compare/v0.1.1...v0.1.2) (2026-12-19)
+
+
+### Features
+
+* add badge login ([246201d](https://github.com/cailloumajor/factory-backend/commit/246201db1b065f39c9c3ab4e3796eb0ffd4f5699))
+* cap badge roles and register users at first badge login ([04bd68c](https://github.com/cailloumajor/factory-backend/commit/04bd68c2ef427709db885622b7ed7328b2d3679c))
+
 ## [0.1.1](https://github.com/cailloumajor/factory-backend/compare/v0.1.0...v0.1.1) (2026-12-17)
 
 
