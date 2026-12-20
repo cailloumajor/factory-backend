@@ -1,11 +1,11 @@
-amends "package://github.com/jdx/hk/releases/download/v2.11.0/hk@2.11.0#/Config.pkl"
+amends "package://github.com/jdx/hk/releases/download/v2.18.0/hk@2.18.0#/Config.pkl"
 
-import "package://github.com/jdx/hk/releases/download/v2.11.0/hk@2.11.0#/Builtins.pkl"
+import "package://github.com/jdx/hk/releases/download/v2.18.0/hk@2.18.0#/Builtins.pkl"
 
 steps {
+  ["arbitre"] = Builtins.arbitre
   ["betterleaks"] = (Builtins.betterleaks) {
-    // Files are passed as targets, so the configuration is not found relative to them.
-    env { ["BETTERLEAKS_CONFIG"] = ".betterleaks.toml" }
+    config = ".betterleaks.toml"
   }
   ["cargo-clippy"] = Builtins.cargo_clippy
   ["cargo-deny"] = (Builtins.cargo_deny) {
@@ -29,7 +29,6 @@ steps {
   }
   ["editorconfig-checker"] = Builtins.editorconfig_checker
   ["hadolint"] = Builtins.hadolint
-  ["jactionlint"] = Builtins.jactionlint
   // No builtin for OPA.
   ["opa-fmt"] {
     glob = "**/*.rego"
