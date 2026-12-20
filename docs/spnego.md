@@ -1,6 +1,6 @@
 # SPNEGO (Kerberos SSO) setup
 
-The `GET /auth/sso` route authenticates users transparently with their Windows
+The `POST /auth/sso` route authenticates users transparently with their Windows
 session, using SPNEGO (`Negotiate` HTTP authentication) against Active
 Directory. This document describes the setup required on each side.
 
@@ -16,7 +16,7 @@ Throughout this document, the following example values are used:
 
 ## How it works
 
-- The browser requests `/auth/sso` and receives `401` with
+- The browser sends `POST /auth/sso` and receives `401` with
   `WWW-Authenticate: Negotiate`.
 - The browser asks the KDC (a domain controller) for a service ticket for
   `HTTP/<host in the URL>`, and sends it in `Authorization: Negotiate <token>`.
@@ -255,7 +255,7 @@ From a Linux host with a domain user:
 
 ```console
 kinit jdoe@CORP.EXAMPLE
-curl --negotiate -u : -v https://factory.corp.example/auth/sso
+curl -X POST --negotiate -u : -v https://factory.corp.example/auth/sso
 ```
 
 From a domain-joined Windows workstation, check that a ticket can be obtained

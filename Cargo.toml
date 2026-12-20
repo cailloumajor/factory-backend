@@ -42,7 +42,7 @@ time = "0.3.55"
 tokio = { version = "1.54.1", features = ["macros", "net", "rt-multi-thread", "signal"] }
 tokio-stream = { version = "0.1.19", features = ["signal"] }
 tokio-util = "0.7.20"
-tower-http = { version = "0.7.1", features = ["set-header"] }
+tower-http = { version = "0.7.1", features = ["csrf", "set-header"] }
 tower-sessions = "0.15.0"
 tower-sessions-moka-store = "0.16.0"
 tracing = "0.1.44"

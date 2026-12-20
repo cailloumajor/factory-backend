@@ -238,7 +238,7 @@ mod tests {
         fn test_router(fake: FakeAcceptor) -> Router {
             Router::new().route(
                 "/",
-                routing::get(test_handler).layer(middleware::from_fn_with_state(
+                routing::post(test_handler).layer(middleware::from_fn_with_state(
                     fake,
                     negotiate::<FakeAcceptor>,
                 )),
@@ -247,7 +247,7 @@ mod tests {
 
         #[tokio::test]
         async fn no_auth_header() {
-            let req = Request::get("/")
+            let req = Request::post("/")
                 .body(Body::empty())
                 .expect("building request should not fail");
 
@@ -268,7 +268,7 @@ mod tests {
 
         #[tokio::test]
         async fn basic_auth_header() {
-            let req = Request::get("/")
+            let req = Request::post("/")
                 .header(AUTHORIZATION, "Basic somecred")
                 .body(Body::empty())
                 .expect("building request should not fail");
@@ -290,7 +290,7 @@ mod tests {
 
         #[tokio::test]
         async fn invalid_base64_auth_header() {
-            let req = Request::get("/")
+            let req = Request::post("/")
                 .header(AUTHORIZATION, "Negotiate !!!")
                 .body(Body::empty())
                 .expect("building request should not fail");
@@ -312,7 +312,7 @@ mod tests {
 
         #[tokio::test]
         async fn accepted_without_mutual_token() {
-            let req = Request::get("/")
+            let req = Request::post("/")
                 .header(AUTHORIZATION, "Negotiate dG9rZW4=")
                 .body(Body::empty())
                 .expect("building request should not fail");
@@ -336,7 +336,7 @@ mod tests {
 
         #[tokio::test]
         async fn accepted_with_mutual_token() {
-            let req = Request::get("/")
+            let req = Request::post("/")
                 .header(AUTHORIZATION, "Negotiate dG9rZW4=")
                 .body(Body::empty())
                 .expect("building request should not fail");
@@ -362,7 +362,7 @@ mod tests {
 
         #[tokio::test]
         async fn multi_round() {
-            let req = Request::get("/")
+            let req = Request::post("/")
                 .header(AUTHORIZATION, "Negotiate dG9rZW4=")
                 .body(Body::empty())
                 .expect("building request should not fail");
@@ -379,7 +379,7 @@ mod tests {
 
         #[tokio::test]
         async fn accept_error() {
-            let req = Request::get("/")
+            let req = Request::post("/")
                 .header(AUTHORIZATION, "Negotiate dG9rZW4=")
                 .body(Body::empty())
                 .expect("building request should not fail");
@@ -401,7 +401,7 @@ mod tests {
 
         #[tokio::test]
         async fn task_error() {
-            let req = Request::get("/")
+            let req = Request::post("/")
                 .header(AUTHORIZATION, "Negotiate dG9rZW4=")
                 .body(Body::empty())
                 .expect("building request should not fail");
