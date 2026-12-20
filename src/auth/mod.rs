@@ -4,7 +4,7 @@
 //!
 //! Users log in with either of two methods, each resolving to an employee ID:
 //!
-//! - **SSO** (`GET /auth/sso`), from domain workstations: the SPNEGO
+//! - **SSO** (`POST /auth/sso`), from domain workstations: the SPNEGO
 //!   middleware (see [`spnego`]) authenticates the Kerberos principal, which
 //!   is looked up in the Active Directory users snapshot (see [`ldap`]).
 //! - **Badge** (`POST /auth/badge`), from line-side stations: the badge UID
@@ -47,7 +47,7 @@
 //! | Route | Description |
 //! |---|---|
 //! | `GET /auth/me` | Current user with their access rights, 401 if not logged |
-//! | `GET /auth/sso` | SSO login |
+//! | `POST /auth/sso` | SSO login |
 //! | `POST /auth/badge` | Badge login, with `{ "uid": "<14 hexadecimal digits>" }` |
 //! | `POST /auth/logout` | Logout, idempotent |
 
@@ -94,6 +94,16 @@ pub(crate) struct AuthConfig {
 pub(crate) struct AuthState {
     db: Database,
     access: AccessCache,
+}
+
+#[cfg(test)]
+impl AuthState {
+    /// Build state for requests that never reach the database.
+    pub(crate) fn for_test() -> Self {
+        let db = Database::from_client(Default::default());
+        let access = AccessCache::new(db.clone());
+        Self { db, access }
+    }
 }
 
 /// Background tasks of the authentication module.
@@ -144,7 +154,7 @@ where
 
     Router::new()
         .route("/me", routing::get(current_user::me))
-        .route("/sso", spnego::protect(routing::get(sso::handler)))
+        .route("/sso", spnego::protect(routing::post(sso::handler)))
         .route("/badge", routing::post(badge_login::handler))
         .route("/logout", routing::post(logout::handler))
         .layer(auth_cache_control)
