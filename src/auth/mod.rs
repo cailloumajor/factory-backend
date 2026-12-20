@@ -52,7 +52,6 @@
 //! | `POST /auth/logout` | Logout, idempotent |
 
 use anyhow::Context as _;
-use axum::extract::FromRef;
 use axum::http::HeaderValue;
 use axum::http::header::CACHE_CONTROL;
 use axum::{Router, routing};
@@ -142,11 +141,7 @@ pub(crate) fn init(
     (AuthState { db, access }, AuthTasks { ldap, badges })
 }
 
-pub(crate) fn router<S>() -> Router<S>
-where
-    S: Clone + Send + Sync + 'static,
-    AuthState: FromRef<S>,
-{
+pub(crate) fn router(state: AuthState) -> Router {
     // Middleware setting `Cache-Control` header for authentication routes.
     let auth_cache_control =
         SetResponseHeaderLayer::overriding(CACHE_CONTROL, HeaderValue::from_static("no-store"));
@@ -157,6 +152,7 @@ where
         .route("/badge", routing::post(badge_login::handler))
         .route("/logout", routing::post(logout::handler))
         .layer(auth_cache_control)
+        .with_state(state)
 }
 
 #[cfg(test)]

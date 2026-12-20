@@ -19,7 +19,7 @@ jemalloc = ["dep:tikv-jemallocator"]
 [dependencies]
 anyhow = "1.0.105"
 arc-swap = "1.9.5"
-axum = { version = "0.8.9", features = ["macros"] }
+axum = "0.8.9"
 axum-extra = { version = "0.12.6", features = ["error-response", "typed-header"] }
 base64 = "0.23.1"
 clap = { version = "4.6.10", features = ["derive", "env"] }
