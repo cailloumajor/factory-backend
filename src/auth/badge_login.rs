@@ -284,9 +284,7 @@ mod tests {
         fn test_router(db: &TestDb, store: &MemoryStore) -> Router {
             let db = Database::from_client(db.client().clone());
             let access = AccessCache::new(db.clone());
-            router()
-                .with_state(AuthState { db, access })
-                .layer(SessionManagerLayer::new(store.clone()))
+            router(AuthState { db, access }).layer(SessionManagerLayer::new(store.clone()))
         }
 
         async fn send(router: &Router, req: Request<Body>) -> Response {

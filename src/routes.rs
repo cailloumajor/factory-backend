@@ -1,7 +1,6 @@
 //! HTTP routes of the backend.
 
 use axum::Router;
-use axum::extract::FromRef;
 use axum::http::header::CACHE_CONTROL;
 use axum::http::{HeaderValue, StatusCode};
 use axum::routing;
@@ -9,11 +8,6 @@ use tower_http::csrf::CsrfLayer;
 use tower_http::set_header::SetResponseHeaderLayer;
 
 use crate::auth::{self, AuthState};
-
-#[derive(Clone, FromRef)]
-pub(crate) struct AppState {
-    auth: AuthState,
-}
 
 /// Builds the router serving all routes.
 pub(crate) fn app(auth_state: AuthState) -> Router {
@@ -24,15 +18,12 @@ pub(crate) fn app(auth_state: AuthState) -> Router {
         HeaderValue::from_static("no-cache, private"),
     );
 
-    let state = AppState { auth: auth_state };
-
     Router::new()
         .route("/health", routing::get(health))
-        .nest("/auth", auth::router())
+        .nest("/auth", auth::router(auth_state))
         .layer(auth::session_layer())
         .layer(CsrfLayer::new())
         .layer(default_cache_control)
-        .with_state(state)
 }
 
 /// Liveness probe.
