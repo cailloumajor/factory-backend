@@ -69,4 +69,9 @@ impl AccessCache {
     pub(super) async fn insert(&self, employee_id: &str, access: UserAccess) {
         self.cache.insert(employee_id.to_owned(), access).await;
     }
+
+    /// Remove the cached access rights of a user, if any.
+    pub(super) async fn invalidate(&self, employee_id: &str) {
+        self.cache.invalidate(employee_id).await;
+    }
 }

@@ -32,8 +32,17 @@ pub(crate) fn session_user() -> Value {
 
 /// Session data of the test user, logged in with provided method and time.
 pub(crate) fn session_user_logged_at(auth_method: &str, logged_at: Timestamp) -> Value {
+    session_data(EMPLOYEE_ID, auth_method, logged_at)
+}
+
+/// Session data of provided user, logged in just now with provided method.
+pub(crate) fn session_of(employee_id: &str, auth_method: &str) -> Value {
+    session_data(employee_id, auth_method, Timestamp::now())
+}
+
+fn session_data(employee_id: &str, auth_method: &str, logged_at: Timestamp) -> Value {
     json!({
-        "employee_id": EMPLOYEE_ID,
+        "employee_id": employee_id,
         "display_name": "John Doe",
         "auth_method": auth_method,
         "logged_at": logged_at.as_milliseconds(),
