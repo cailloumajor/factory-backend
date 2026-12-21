@@ -36,6 +36,11 @@ pub(crate) enum Role {
 }
 
 impl Role {
+    /// Returns whether this role is allowed to log in with a badge.
+    pub(crate) fn can_login_with_badge(self) -> bool {
+        matches!(self, Self::Operator | Self::LineLeader)
+    }
+
     /// Returns whether this role is allowed to manage users.
     pub(crate) fn can_manage_users(self) -> bool {
         matches!(self, Self::Admin)
@@ -52,14 +57,22 @@ pub(crate) enum Scope {
     Global,
 }
 
-/// Build a scope from `scope_type` and `line_ids` columns values.
-///
-/// [`ScopeType::Global`] takes priority: `line_ids` is then ignored.
-impl From<(ScopeType, Vec<String>)> for Scope {
-    fn from(value: (ScopeType, Vec<String>)) -> Self {
-        match value.0 {
-            ScopeType::Lines => Self::Lines(value.1),
+impl Scope {
+    /// Build a scope from `scope_type` and `line_ids` columns values.
+    ///
+    /// [`ScopeType::Global`] takes priority: `line_ids` is then ignored.
+    fn from_db_repr(scope_type: ScopeType, lines: Vec<String>) -> Self {
+        match scope_type {
+            ScopeType::Lines => Self::Lines(lines),
             ScopeType::Global => Self::Global,
+        }
+    }
+
+    /// Convert this [`Scope`] to values of `scope_type` and `line_ids` columns.
+    fn into_db_repr(self) -> (ScopeType, Vec<String>) {
+        match self {
+            Self::Global => (ScopeType::Global, vec![]),
+            Self::Lines(lines) => (ScopeType::Lines, lines),
         }
     }
 }
@@ -96,7 +109,7 @@ impl From<Option<UserAccessRow>> for UserAccess {
                 ..
             }) => Self::Granted {
                 role,
-                scope: (scope_type, line_ids).into(),
+                scope: Scope::from_db_repr(scope_type, line_ids),
             },
         }
     }
@@ -162,11 +175,19 @@ impl From<UserEntryRow> for UserEntry {
             display_name: value.display_name,
             enabled: value.enabled,
             role: value.role,
-            scope: (value.scope_type, value.line_ids).into(),
+            scope: Scope::from_db_repr(value.scope_type, value.line_ids),
             updated_at: value.updated_at,
             updated_by: value.updated_by,
         }
     }
+}
+
+/// Access rights to set for a user.
+#[derive(Deserialize)]
+pub(crate) struct AccessUpdate {
+    pub(crate) enabled: bool,
+    pub(crate) role: Role,
+    pub(crate) scope: Scope,
 }
 
 /// Look up the current access rights of a user by employee ID.
@@ -188,6 +209,18 @@ pub(crate) async fn lookup_access(client: &Client, employee_id: &str) -> DbResul
     Ok(fetched.into())
 }
 
+/// Insert a row in `users` table, making it the current rights of the user.
+async fn insert_row(client: &Client, row: &UserInsertRow) -> DbResult<()> {
+    const INSERT_TIMEOUT: Option<Duration> = Some(Duration::from_secs(5));
+
+    let mut insert = client
+        .insert::<UserInsertRow>("users")
+        .await?
+        .with_timeouts(INSERT_TIMEOUT, INSERT_TIMEOUT);
+    insert.write(row).await?;
+    insert.end().await
+}
+
 /// Register a user as an operator without any line, at their first badge
 /// login, so that an administrator can then assign their scope.
 ///
@@ -195,8 +228,6 @@ pub(crate) async fn lookup_access(client: &Client, employee_id: &str) -> DbResul
 ///
 /// Returns an error if the database insert fails.
 pub(crate) async fn register_operator(client: &Client, employee_id: &str) -> DbResult<UserAccess> {
-    const INSERT_TIMEOUT: Option<Duration> = Some(Duration::from_secs(5));
-
     let row = UserInsertRow {
         employee_id: employee_id.into(),
         enabled: true,
@@ -206,29 +237,45 @@ pub(crate) async fn register_operator(client: &Client, employee_id: &str) -> DbR
         updated_by: REGISTRATION_AUTHOR.into(),
     };
 
-    let mut insert = client
-        .insert::<UserInsertRow>("users")
-        .await?
-        .with_timeouts(INSERT_TIMEOUT, INSERT_TIMEOUT);
-    insert.write(&row).await?;
-    insert.end().await?;
+    insert_row(client, &row).await?;
 
     Ok(UserAccess::Granted {
         role: row.role,
-        scope: (row.scope_type, row.line_ids).into(),
+        scope: Scope::from_db_repr(row.scope_type, row.line_ids),
     })
 }
 
-/// List users with their current rights, ordered by employee ID.
+/// Set the access rights of a user, recording who changed them.
 ///
-/// Display names come from the latest LDAP users snapshot, else from the
-/// latest badges snapshot, matched on normalized employee IDs. Users absent
-/// from both have no display name.
+/// The employee ID must be normalized, as stored in `users` table. The user
+/// is created if absent.
 ///
 /// # Errors
 ///
-/// Returns an error if the database query fails.
-pub(crate) async fn list_users(client: &Client) -> DbResult<Vec<UserEntry>> {
+/// Returns an error if the database insert fails.
+pub(crate) async fn update_access(
+    client: &Client,
+    employee_id: &str,
+    update: &AccessUpdate,
+    updated_by: &str,
+) -> DbResult<()> {
+    let (scope_type, line_ids) = update.scope.clone().into_db_repr();
+
+    let row = UserInsertRow {
+        employee_id: employee_id.into(),
+        enabled: update.enabled,
+        role: update.role,
+        scope_type,
+        line_ids,
+        updated_by: updated_by.into(),
+    };
+
+    insert_row(client, &row).await
+}
+
+/// Fetch users with their current rights and display names, all of them or
+/// only provided one.
+async fn fetch_entries(client: &Client, employee_id: Option<&str>) -> DbResult<Vec<UserEntry>> {
     const QUERY: &str = indoc! {"
         WITH
             ldap AS (
@@ -253,13 +300,67 @@ pub(crate) async fn list_users(client: &Client) -> DbResult<Vec<UserEntry>> {
         FROM users_current AS u
         LEFT JOIN ldap ON ldap.id = u.employee_id
         LEFT JOIN badge ON badge.id = u.employee_id
+        -- A NULL parameter matches every user
+        WHERE u.employee_id = ifNull(?, u.employee_id)
         ORDER BY employee_id
         SETTINGS join_use_nulls = 1
     "};
 
-    let fetched = client.query(QUERY).fetch_all::<UserEntryRow>().await?;
+    let fetched = client
+        .query(QUERY)
+        .bind(employee_id)
+        .fetch_all::<UserEntryRow>()
+        .await?;
 
     Ok(fetched.into_iter().map(From::from).collect())
+}
+
+/// List users with their current rights, ordered by employee ID.
+///
+/// Display names come from the latest LDAP users snapshot, else from the
+/// latest badges snapshot, matched on normalized employee IDs. Users absent
+/// from both have no display name.
+///
+/// # Errors
+///
+/// Returns an error if the database query fails.
+pub(crate) async fn list_users(client: &Client) -> DbResult<Vec<UserEntry>> {
+    fetch_entries(client, None).await
+}
+
+/// Get a user with their current rights and display name, as in
+/// [`list_users`].
+///
+/// The employee ID must be normalized, as stored in `users` table. Returns
+/// `None` if the user is absent from `users` table.
+///
+/// # Errors
+///
+/// Returns an error if the database query fails.
+pub(crate) async fn get_user(client: &Client, employee_id: &str) -> DbResult<Option<UserEntry>> {
+    let entries = fetch_entries(client, Some(employee_id)).await?;
+    Ok(entries.into_iter().next())
+}
+
+/// Check whether the user with provided employee ID exists in the last LDAP snapshot.
+///
+/// # Errors
+///
+/// Returns an error if the database query fails.
+pub(crate) async fn has_directory_account(client: &Client, employee_id: &str) -> DbResult<bool> {
+    const QUERY: &str = indoc! {"
+        SELECT count()
+        FROM ldap_users_current
+        WHERE trimLeft(trimBoth(employee_id), '0') = ?
+    "};
+
+    let count = client
+        .query(QUERY)
+        .bind(employee_id)
+        .fetch_one::<u64>()
+        .await?;
+
+    Ok(count > 0)
 }
 
 /// Storage representation of [`Role`] as `role` column `Enum8` values.

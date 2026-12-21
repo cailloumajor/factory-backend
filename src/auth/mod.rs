@@ -104,6 +104,12 @@ impl AuthState {
         let access = AccessCache::new(db.clone());
         Self { db, access }
     }
+
+    /// Forget the cached access rights of provided user, after they changed,
+    /// so that their next request looks them up again.
+    pub(crate) async fn invalidate_access(&self, employee_id: &str) {
+        self.access.invalidate(employee_id).await;
+    }
 }
 
 /// Background tasks of the authentication module.

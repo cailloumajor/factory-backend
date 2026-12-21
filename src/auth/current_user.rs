@@ -141,8 +141,6 @@ pub(super) fn check_application_access(
     access: UserAccess,
     auth_method: AuthMethod,
 ) -> Result<(Role, Scope), Response> {
-    const ALLOWED_BADGE_ROLES: &[Role] = &[Role::Operator, Role::LineLeader];
-
     match access {
         UserAccess::NoAccess => {
             warn!(msg = "no application access granted to user");
@@ -153,7 +151,7 @@ pub(super) fn check_application_access(
             Err((StatusCode::FORBIDDEN, "no application access").into_response())
         }
         UserAccess::Granted { role, scope } => {
-            if auth_method == AuthMethod::Badge && !ALLOWED_BADGE_ROLES.contains(&role) {
+            if auth_method == AuthMethod::Badge && !role.can_login_with_badge() {
                 info!(msg = "role requires SSO login", ?role);
                 Err((StatusCode::FORBIDDEN, "role requires SSO login").into_response())
             } else {
