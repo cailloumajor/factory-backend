@@ -3,7 +3,6 @@ use std::time::Duration;
 
 use clap::Args;
 use clickhouse::error::Result as DbResult;
-use clickhouse::sql::Identifier;
 use clickhouse::{Client, Row};
 use indoc::indoc;
 use ldap3::{LdapConnAsync, LdapConnSettings, LdapError, Scope, SearchEntry};
@@ -17,9 +16,6 @@ use url::Host;
 use crate::db::Database;
 
 use super::sync_task;
-
-/// The database table this module interacts with.
-const TABLE: &str = "ldap_users";
 
 /// Duration between users snapshots synchronizations.
 const SYNCHRONIZE_INTERVAL: Duration = Duration::from_mins(5);
@@ -79,7 +75,7 @@ async fn insert_snapshot(client: &Client, rows: &[LdapUserRow]) -> DbResult<()> 
     const INSERT_TIMEOUT: Option<Duration> = Some(Duration::from_secs(5));
 
     let mut insert = client
-        .insert::<LdapUserRow>(TABLE)
+        .insert::<LdapUserRow>("ldap_users")
         .await?
         .with_timeouts(INSERT_TIMEOUT, INSERT_TIMEOUT);
     for row in rows {
@@ -181,13 +177,12 @@ pub(super) async fn lookup_user(client: &Client, principal: &str) -> DbResult<Ld
                 synchronized_at,
                 principal = {principal:String}
             ) AS user
-        FROM ?
+        FROM ldap_users
     "};
 
     let row = client
         .query(QUERY)
         .param("principal", principal)
-        .bind(Identifier(TABLE))
         .fetch_one::<LdapLookupRow>()
         .await?;
 
