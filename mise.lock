@@ -225,37 +225,37 @@ url = "https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/carg
 url_api = "https://api.github.com/repos/EmbarkStudios/cargo-deny/releases/assets/826474249"
 
 [[tools.clickhouse]]
-version = "26.11.24.18-stable"
+version = "26.11.25.11-stable"
 backend = "vfox:jdx/vfox-clickhouse"
 specifiers = ["26.11"]
 
 [tools.clickhouse."platforms.linux-arm64"]
-checksum = "sha256:57e7b8d77c955ce639c48ddd9772c7f08ae67426d1f1ccaeaa43097c3656e03b"
-url = "https://github.com/ClickHouse/ClickHouse/releases/download/v26.11.24.18-stable/clickhouse-common-static-26.11.24.18-amd64.tgz"
+checksum = "sha256:a533f9770858b04af284ca9e1fca5f5ab0d9ed99152d489c701ad7ccaf7c390c"
+url = "https://github.com/ClickHouse/ClickHouse/releases/download/v26.11.25.11-stable/clickhouse-common-static-26.11.25.11-amd64.tgz"
 
 [tools.clickhouse."platforms.linux-arm64-musl"]
-checksum = "sha256:57e7b8d77c955ce639c48ddd9772c7f08ae67426d1f1ccaeaa43097c3656e03b"
-url = "https://github.com/ClickHouse/ClickHouse/releases/download/v26.11.24.18-stable/clickhouse-common-static-26.11.24.18-amd64.tgz"
+checksum = "sha256:a533f9770858b04af284ca9e1fca5f5ab0d9ed99152d489c701ad7ccaf7c390c"
+url = "https://github.com/ClickHouse/ClickHouse/releases/download/v26.11.25.11-stable/clickhouse-common-static-26.11.25.11-amd64.tgz"
 
 [tools.clickhouse."platforms.linux-x64"]
-checksum = "sha256:57e7b8d77c955ce639c48ddd9772c7f08ae67426d1f1ccaeaa43097c3656e03b"
-url = "https://github.com/ClickHouse/ClickHouse/releases/download/v26.11.24.18-stable/clickhouse-common-static-26.11.24.18-amd64.tgz"
+checksum = "sha256:a533f9770858b04af284ca9e1fca5f5ab0d9ed99152d489c701ad7ccaf7c390c"
+url = "https://github.com/ClickHouse/ClickHouse/releases/download/v26.11.25.11-stable/clickhouse-common-static-26.11.25.11-amd64.tgz"
 
 [tools.clickhouse."platforms.linux-x64-musl"]
-checksum = "sha256:57e7b8d77c955ce639c48ddd9772c7f08ae67426d1f1ccaeaa43097c3656e03b"
-url = "https://github.com/ClickHouse/ClickHouse/releases/download/v26.11.24.18-stable/clickhouse-common-static-26.11.24.18-amd64.tgz"
+checksum = "sha256:a533f9770858b04af284ca9e1fca5f5ab0d9ed99152d489c701ad7ccaf7c390c"
+url = "https://github.com/ClickHouse/ClickHouse/releases/download/v26.11.25.11-stable/clickhouse-common-static-26.11.25.11-amd64.tgz"
 
 [tools.clickhouse."platforms.macos-arm64"]
-checksum = "sha256:6fbe4fb436d7ac9f438356aebd63e6f44cf96873de2ea3cb40383f32151b7f76"
-url = "https://github.com/ClickHouse/ClickHouse/releases/download/v26.11.24.18-stable/clickhouse-macos"
+checksum = "sha256:15dcc7591de62735dc0c1b9a03d8378948a009dbdf18aa2c78857cbdbc8ad002"
+url = "https://github.com/ClickHouse/ClickHouse/releases/download/v26.11.25.11-stable/clickhouse-macos"
 
 [tools.clickhouse."platforms.macos-x64"]
-checksum = "sha256:6fbe4fb436d7ac9f438356aebd63e6f44cf96873de2ea3cb40383f32151b7f76"
-url = "https://github.com/ClickHouse/ClickHouse/releases/download/v26.11.24.18-stable/clickhouse-macos"
+checksum = "sha256:15dcc7591de62735dc0c1b9a03d8378948a009dbdf18aa2c78857cbdbc8ad002"
+url = "https://github.com/ClickHouse/ClickHouse/releases/download/v26.11.25.11-stable/clickhouse-macos"
 
 [tools.clickhouse."platforms.windows-x64"]
-checksum = "sha256:57e7b8d77c955ce639c48ddd9772c7f08ae67426d1f1ccaeaa43097c3656e03b"
-url = "https://github.com/ClickHouse/ClickHouse/releases/download/v26.11.24.18-stable/clickhouse-common-static-26.11.24.18-amd64.tgz"
+checksum = "sha256:a533f9770858b04af284ca9e1fca5f5ab0d9ed99152d489c701ad7ccaf7c390c"
+url = "https://github.com/ClickHouse/ClickHouse/releases/download/v26.11.25.11-stable/clickhouse-common-static-26.11.25.11-amd64.tgz"
 
 [[tools.cocogitto]]
 version = "7.0.0"
