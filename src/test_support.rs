@@ -116,7 +116,7 @@ fn migrations() -> Vec<(String, String)> {
 
 /// Read the whole body of a response.
 pub(crate) async fn body(res: axum::response::Response) -> axum::body::Bytes {
-    axum::body::to_bytes(res.into_body(), 1024)
+    axum::body::to_bytes(res.into_body(), 64 * 1024)
         .await
         .expect("decoding body should not fail")
 }
