@@ -33,6 +33,10 @@ pub(crate) fn router(state: AdminState) -> Router {
                 "/users/{employee_id}",
                 routing::get(users::show).put(users::update),
             )
+            .route(
+                "/users/{employee_id}/history",
+                routing::get(users::access_history),
+            )
             .with_state(state.clone()),
         state.auth,
     )
@@ -391,6 +395,99 @@ mod tests {
             insert_ldap_user(&db, TARGET, "Jane Roe").await;
 
             let res = get(&db, &format!("/users/{TARGET}"), true).await;
+
+            assert_eq!(res.status(), StatusCode::NOT_FOUND);
+            assert_eq!(body(res).await, "user not found");
+            db.drop().await;
+        }
+    }
+
+    mod user_history {
+        use super::*;
+
+        /// Employee ID of the user whose history is requested.
+        const TARGET: &str = "23456";
+
+        /// Every version of the rights of the requested user is returned,
+        /// newest first, whatever the insertion order.
+        #[tokio::test]
+        #[ignore = "requires ClickHouse, run with `mise run test:cargo`"]
+        async fn returns_rights_newest_first() {
+            let db = TestDb::new().await;
+            insert_user(
+                &db,
+                EMPLOYEE_ID,
+                true,
+                "Admin",
+                GLOBAL,
+                "2026-01-01 00:00:00",
+            )
+            .await;
+            let lines = ("Lines", &["L1"][..]);
+            insert_user(&db, TARGET, false, "Operator", lines, "2026-01-03 12:30:00").await;
+            insert_user(&db, TARGET, true, "Operator", lines, "2026-01-02 00:00:00").await;
+            // Registration at first badge login, by another author.
+            db.client()
+                .query(indoc! {"
+                    INSERT INTO users
+                        (employee_id, enabled, role, scope_type, line_ids, updated_at, updated_by)
+                    VALUES (?, true, 'Operator', 'Lines', [], '2026-01-01 08:00:00', 'badge-login')
+                "})
+                .bind(TARGET)
+                .execute()
+                .await
+                .expect("inserting registration should not fail");
+
+            let res = get(&db, &format!("/users/{TARGET}/history"), true).await;
+
+            assert_eq!(res.status(), StatusCode::OK);
+            assert_eq!(
+                json_body(res).await,
+                json!([
+                    {
+                        "enabled": false,
+                        "role": "operator",
+                        "scope": { "type": "lines", "lineIds": ["L1"] },
+                        "updatedAt": "2026-01-03T12:30:00Z",
+                        "updatedBy": "test",
+                    },
+                    {
+                        "enabled": true,
+                        "role": "operator",
+                        "scope": { "type": "lines", "lineIds": ["L1"] },
+                        "updatedAt": "2026-01-02T00:00:00Z",
+                        "updatedBy": "test",
+                    },
+                    {
+                        "enabled": true,
+                        "role": "operator",
+                        "scope": { "type": "lines", "lineIds": [] },
+                        "updatedAt": "2026-01-01T08:00:00Z",
+                        "updatedBy": "badge-login",
+                    },
+                ])
+            );
+            db.drop().await;
+        }
+
+        /// A user who never had rights has no history: they are not found,
+        /// as with `GET /admin/users/{employeeId}`.
+        #[tokio::test]
+        #[ignore = "requires ClickHouse, run with `mise run test:cargo`"]
+        async fn user_without_rights_is_not_found() {
+            let db = TestDb::new().await;
+            insert_user(
+                &db,
+                EMPLOYEE_ID,
+                true,
+                "Admin",
+                GLOBAL,
+                "2026-01-01 00:00:00",
+            )
+            .await;
+            insert_ldap_user(&db, TARGET, "Jane Roe").await;
+
+            let res = get(&db, &format!("/users/{TARGET}/history"), true).await;
 
             assert_eq!(res.status(), StatusCode::NOT_FOUND);
             assert_eq!(body(res).await, "user not found");

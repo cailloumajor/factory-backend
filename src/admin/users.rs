@@ -7,7 +7,7 @@ use tracing::field::Empty;
 use tracing::{Span, error, info, instrument, warn};
 
 use crate::auth::AdminUser;
-use crate::users::{self, AccessUpdate, Role, Scope, UserEntry, list_users};
+use crate::users::{self, AccessChange, AccessUpdate, Role, Scope, UserEntry};
 
 use super::AdminState;
 
@@ -16,7 +16,7 @@ use super::AdminState;
 pub(super) async fn list(
     State(state): State<AdminState>,
 ) -> Result<Json<Vec<UserEntry>>, Response> {
-    let users = list_users(&state.db.client())
+    let users = users::list_users(&state.db.client())
         .await
         .map_err(|err| InternalServerError(err).into_response())?;
 
@@ -118,4 +118,23 @@ pub(super) async fn update(
     );
 
     Ok(Json(updated))
+}
+
+/// Get the access rights history of a user.
+#[instrument(name = "admin_user_history_handler", skip_all, fields(employee_id = Empty))]
+pub(super) async fn access_history(
+    State(state): State<AdminState>,
+    Path(employee_id): Path<String>,
+) -> Result<Json<Vec<AccessChange>>, Response> {
+    Span::current().record("employee_id", employee_id.as_str());
+
+    let history = users::access_history(&state.db.client(), &employee_id)
+        .await
+        .map_err(|err| InternalServerError(err).into_response())?;
+
+    if history.is_empty() {
+        return Err((StatusCode::NOT_FOUND, "user not found").into_response());
+    }
+
+    Ok(Json(history))
 }
