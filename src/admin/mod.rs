@@ -8,6 +8,7 @@ use axum::{Router, middleware};
 use crate::auth::{AdminUser, AuthState};
 use crate::db::Database;
 
+mod directory;
 mod users;
 
 /// Shared state for administration routes.
@@ -29,6 +30,7 @@ pub(crate) fn router(state: AdminState) -> Router {
     protect(
         Router::new()
             .nest("/users", users::router())
+            .nest("/directory", directory::router())
             .with_state(state.clone()),
         state.auth,
     )
