@@ -2,7 +2,7 @@
 
 # The builder and the runtime image share the same Debian release (trixie), so
 # the MIT Kerberos libraries copied from the builder match the runtime glibc.
-FROM docker.io/library/rust:1.100.1-slim-trixie@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578 AS builder
+FROM docker.io/library/rust:1.100.1-slim-trixie@sha256:bdf548b9314415469f081d13981d641e7720fb716ca288af2006993cdf8fd819 AS builder
 
 # - libkrb5-dev, libclang-dev: libgssapi-sys generates its bindings with
 #   bindgen from the MIT Kerberos headers.
