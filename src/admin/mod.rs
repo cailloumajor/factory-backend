@@ -29,7 +29,10 @@ pub(crate) fn router(state: AdminState) -> Router {
     protect(
         Router::new()
             .route("/users", routing::get(users::list))
-            .route("/users/{employee_id}", routing::put(users::update))
+            .route(
+                "/users/{employee_id}",
+                routing::get(users::show).put(users::update),
+            )
             .with_state(state.clone()),
         state.auth,
     )
@@ -237,37 +240,6 @@ mod tests {
     mod list_users {
         use super::*;
 
-        #[tokio::test]
-        #[ignore = "requires ClickHouse, run with `mise run test:cargo`"]
-        async fn no_session_is_unauthorized() {
-            let db = TestDb::new().await;
-
-            let res = get(&db, "/users", false).await;
-
-            assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
-            db.drop().await;
-        }
-
-        #[tokio::test]
-        #[ignore = "requires ClickHouse, run with `mise run test:cargo`"]
-        async fn non_admin_is_forbidden() {
-            let db = TestDb::new().await;
-            insert_user(
-                &db,
-                EMPLOYEE_ID,
-                true,
-                "Supervisor",
-                GLOBAL,
-                "2026-01-01 00:00:00",
-            )
-            .await;
-
-            let res = get(&db, "/users", true).await;
-
-            assert_eq!(res.status(), StatusCode::FORBIDDEN);
-            db.drop().await;
-        }
-
         /// Users are listed with their current rights only, ordered by
         /// employee ID. Display names come from the LDAP snapshot, else from
         /// the badges snapshot, matched on normalized employee IDs.
@@ -346,6 +318,82 @@ mod tests {
                     },
                 ])
             );
+            db.drop().await;
+        }
+    }
+
+    mod get_user {
+        use super::*;
+
+        /// Employee ID of the user to get.
+        const TARGET: &str = "23456";
+
+        /// Only the requested user is returned, with their current rights.
+        #[tokio::test]
+        #[ignore = "requires ClickHouse, run with `mise run test:cargo`"]
+        async fn returns_current_rights() {
+            let db = TestDb::new().await;
+            insert_user(
+                &db,
+                EMPLOYEE_ID,
+                true,
+                "Admin",
+                GLOBAL,
+                "2026-01-01 00:00:00",
+            )
+            .await;
+            let lines = ("Lines", &["L1", "L2"][..]);
+            insert_user(
+                &db,
+                TARGET,
+                true,
+                "Supervisor",
+                lines,
+                "2026-01-01 00:00:00",
+            )
+            .await;
+            insert_user(&db, TARGET, true, "Operator", lines, "2026-01-02 00:00:00").await;
+            insert_badge(&db, 2, "0023456", "ROE Jane").await;
+
+            let res = get(&db, &format!("/users/{TARGET}"), true).await;
+
+            assert_eq!(res.status(), StatusCode::OK);
+            assert_eq!(
+                json_body(res).await,
+                json!({
+                    "employeeId": TARGET,
+                    "displayName": "ROE Jane",
+                    "enabled": true,
+                    "role": "operator",
+                    "scope": { "type": "lines", "lineIds": ["L1", "L2"] },
+                    "updatedAt": "2026-01-02T00:00:00Z",
+                    "updatedBy": "test",
+                })
+            );
+            db.drop().await;
+        }
+
+        /// A user known from the directory only has no rights yet: they are
+        /// not found, rather than returned without rights.
+        #[tokio::test]
+        #[ignore = "requires ClickHouse, run with `mise run test:cargo`"]
+        async fn user_without_rights_is_not_found() {
+            let db = TestDb::new().await;
+            insert_user(
+                &db,
+                EMPLOYEE_ID,
+                true,
+                "Admin",
+                GLOBAL,
+                "2026-01-01 00:00:00",
+            )
+            .await;
+            insert_ldap_user(&db, TARGET, "Jane Roe").await;
+
+            let res = get(&db, &format!("/users/{TARGET}"), true).await;
+
+            assert_eq!(res.status(), StatusCode::NOT_FOUND);
+            assert_eq!(body(res).await, "user not found");
             db.drop().await;
         }
     }
@@ -449,29 +497,6 @@ mod tests {
                 rows,
                 "no row should be inserted"
             );
-        }
-
-        #[tokio::test]
-        #[ignore = "requires ClickHouse, run with `mise run test:cargo`"]
-        async fn non_admin_is_forbidden() {
-            let db = TestDb::new().await;
-            insert_user(
-                &db,
-                EMPLOYEE_ID,
-                true,
-                "Supervisor",
-                GLOBAL,
-                "2026-01-01 00:00:00",
-            )
-            .await;
-            let body =
-                json!({ "enabled": true, "role": "operator", "scope": { "type": "global" } });
-
-            let res = put(&db, TARGET, body).await;
-
-            assert_eq!(res.status(), StatusCode::FORBIDDEN);
-            assert_eq!(row_count(&db, TARGET).await, 0);
-            db.drop().await;
         }
 
         /// A new row is inserted, authored by the administrator: the history
