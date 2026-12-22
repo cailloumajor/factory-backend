@@ -23,6 +23,22 @@ pub(super) async fn list(
     Ok(Json(users))
 }
 
+/// Get the user with provided employee ID.
+#[instrument(name = "admin_show_user_handler", skip_all, fields(employee_id = Empty))]
+pub(super) async fn show(
+    State(state): State<AdminState>,
+    Path(employee_id): Path<String>,
+) -> Result<Json<UserEntry>, Response> {
+    Span::current().record("employee_id", employee_id.as_str());
+
+    let user = users::get_user(&state.db.client(), &employee_id)
+        .await
+        .map_err(|err| InternalServerError(err).into_response())?
+        .ok_or_else(|| (StatusCode::NOT_FOUND, "user not found").into_response())?;
+
+    Ok(Json(user))
+}
+
 /// Update the access rights of a user.
 #[instrument(
     name = "admin_update_user_handler",
