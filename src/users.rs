@@ -190,6 +190,43 @@ pub(crate) struct AccessUpdate {
     pub(crate) scope: Scope,
 }
 
+/// A version of the rights of a user, as stored in `users` table.
+#[derive(Row, Deserialize)]
+struct AccessChangeRow {
+    enabled: bool,
+    #[serde(with = "role_enum8")]
+    role: Role,
+    scope_type: ScopeType,
+    line_ids: Vec<String>,
+    #[serde(with = "clickhouse::serde::time::datetime64::micros")]
+    updated_at: OffsetDateTime,
+    updated_by: String,
+}
+
+/// A version of the rights of a user, as returned by the history route.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AccessChange {
+    enabled: bool,
+    role: Role,
+    scope: Scope,
+    #[serde(with = "time::serde::rfc3339")]
+    updated_at: OffsetDateTime,
+    updated_by: String,
+}
+
+impl From<AccessChangeRow> for AccessChange {
+    fn from(value: AccessChangeRow) -> Self {
+        Self {
+            enabled: value.enabled,
+            role: value.role,
+            scope: Scope::from_db_repr(value.scope_type, value.line_ids),
+            updated_at: value.updated_at,
+            updated_by: value.updated_by,
+        }
+    }
+}
+
 /// Look up the current access rights of a user by employee ID.
 ///
 /// The employee ID must be normalized, as stored in `users` table.
@@ -361,6 +398,33 @@ pub(crate) async fn has_directory_account(client: &Client, employee_id: &str) ->
         .await?;
 
     Ok(count > 0)
+}
+
+/// List the versions of the access rights of a user, most recent first.
+///
+/// The employee ID must be normalized, as stored in `users` table.
+///
+/// # Errors
+///
+/// Returns an error if the database query fails.
+pub(crate) async fn access_history(
+    client: &Client,
+    employee_id: &str,
+) -> DbResult<Vec<AccessChange>> {
+    const QUERY: &str = indoc! {"
+        SELECT ?fields
+        FROM users
+        WHERE employee_id = ?
+        ORDER BY updated_at DESC
+    "};
+
+    let fetched = client
+        .query(QUERY)
+        .bind(employee_id)
+        .fetch_all::<AccessChangeRow>()
+        .await?;
+
+    Ok(fetched.into_iter().map(From::from).collect())
 }
 
 /// Storage representation of [`Role`] as `role` column `Enum8` values.
