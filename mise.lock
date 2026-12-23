@@ -226,37 +226,37 @@ url = "https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/carg
 url_api = "https://api.github.com/repos/EmbarkStudios/cargo-deny/releases/assets/826474249"
 
 [[tools.clickhouse]]
-version = "26.11.26.6-stable"
+version = "26.11.27.9-stable"
 backend = "vfox:jdx/vfox-clickhouse"
 specifiers = ["26.11"]
 
 [tools.clickhouse."platforms.linux-arm64"]
-checksum = "sha256:8dadefb82474675c1d65910837d6ba321e2928b7015d2559836ea57dc67c3bba"
-url = "https://github.com/ClickHouse/ClickHouse/releases/download/v26.11.26.6-stable/clickhouse-common-static-26.11.26.6-amd64.tgz"
+checksum = "sha256:e82ab3dbf72f741fb2220f6495de9ebf850108b02ad74a9973f2f71049cf84a9"
+url = "https://github.com/ClickHouse/ClickHouse/releases/download/v26.11.27.9-stable/clickhouse-common-static-26.11.27.9-amd64.tgz"
 
 [tools.clickhouse."platforms.linux-arm64-musl"]
-checksum = "sha256:8dadefb82474675c1d65910837d6ba321e2928b7015d2559836ea57dc67c3bba"
-url = "https://github.com/ClickHouse/ClickHouse/releases/download/v26.11.26.6-stable/clickhouse-common-static-26.11.26.6-amd64.tgz"
+checksum = "sha256:e82ab3dbf72f741fb2220f6495de9ebf850108b02ad74a9973f2f71049cf84a9"
+url = "https://github.com/ClickHouse/ClickHouse/releases/download/v26.11.27.9-stable/clickhouse-common-static-26.11.27.9-amd64.tgz"
 
 [tools.clickhouse."platforms.linux-x64"]
-checksum = "sha256:8dadefb82474675c1d65910837d6ba321e2928b7015d2559836ea57dc67c3bba"
-url = "https://github.com/ClickHouse/ClickHouse/releases/download/v26.11.26.6-stable/clickhouse-common-static-26.11.26.6-amd64.tgz"
+checksum = "sha256:e82ab3dbf72f741fb2220f6495de9ebf850108b02ad74a9973f2f71049cf84a9"
+url = "https://github.com/ClickHouse/ClickHouse/releases/download/v26.11.27.9-stable/clickhouse-common-static-26.11.27.9-amd64.tgz"
 
 [tools.clickhouse."platforms.linux-x64-musl"]
-checksum = "sha256:8dadefb82474675c1d65910837d6ba321e2928b7015d2559836ea57dc67c3bba"
-url = "https://github.com/ClickHouse/ClickHouse/releases/download/v26.11.26.6-stable/clickhouse-common-static-26.11.26.6-amd64.tgz"
+checksum = "sha256:e82ab3dbf72f741fb2220f6495de9ebf850108b02ad74a9973f2f71049cf84a9"
+url = "https://github.com/ClickHouse/ClickHouse/releases/download/v26.11.27.9-stable/clickhouse-common-static-26.11.27.9-amd64.tgz"
 
 [tools.clickhouse."platforms.macos-arm64"]
-checksum = "sha256:3f9849896367ec7e0d9611ba4975e73c9408d7e7807c5d97008a3d3839ddb539"
-url = "https://github.com/ClickHouse/ClickHouse/releases/download/v26.11.26.6-stable/clickhouse-macos"
+checksum = "sha256:57d53042cee9545979e22e005bec8521961670d191d0b72267ab6e52559ec661"
+url = "https://github.com/ClickHouse/ClickHouse/releases/download/v26.11.27.9-stable/clickhouse-macos"
 
 [tools.clickhouse."platforms.macos-x64"]
-checksum = "sha256:3f9849896367ec7e0d9611ba4975e73c9408d7e7807c5d97008a3d3839ddb539"
-url = "https://github.com/ClickHouse/ClickHouse/releases/download/v26.11.26.6-stable/clickhouse-macos"
+checksum = "sha256:57d53042cee9545979e22e005bec8521961670d191d0b72267ab6e52559ec661"
+url = "https://github.com/ClickHouse/ClickHouse/releases/download/v26.11.27.9-stable/clickhouse-macos"
 
 [tools.clickhouse."platforms.windows-x64"]
-checksum = "sha256:8dadefb82474675c1d65910837d6ba321e2928b7015d2559836ea57dc67c3bba"
-url = "https://github.com/ClickHouse/ClickHouse/releases/download/v26.11.26.6-stable/clickhouse-common-static-26.11.26.6-amd64.tgz"
+checksum = "sha256:e82ab3dbf72f741fb2220f6495de9ebf850108b02ad74a9973f2f71049cf84a9"
+url = "https://github.com/ClickHouse/ClickHouse/releases/download/v26.11.27.9-stable/clickhouse-common-static-26.11.27.9-amd64.tgz"
 
 [[tools.cocogitto]]
 version = "7.0.0"
