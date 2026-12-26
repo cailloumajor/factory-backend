@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.2.0](https://github.com/cailloumajor/factory-backend/compare/v0.1.1...v0.2.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* /auth/sso now requires POST instead of GET.
+
+### Features
+
+* add admin directory search route ([7dd4e3b](https://github.com/cailloumajor/factory-backend/commit/7dd4e3b2ac30e1cb9030685e364f76c61dcabdc1))
+* add admin user access history route ([2c8f552](https://github.com/cailloumajor/factory-backend/commit/2c8f5525beb070a9a59f5cabf5135811e9708fbf))
+* add admin user details route ([2b6da8b](https://github.com/cailloumajor/factory-backend/commit/2b6da8b8e8d282aec6b46de9968c3a93dfe51f5a))
+* add admin user update route ([4905b8b](https://github.com/cailloumajor/factory-backend/commit/4905b8b6d6f7a1f59843e7ac627c16605d159e4b))
+* add admin users list route ([9bc0073](https://github.com/cailloumajor/factory-backend/commit/9bc00736cdd12e21af4eade9a96c2916d47cd8c3))
+* add badge login ([246201d](https://github.com/cailloumajor/factory-backend/commit/246201db1b065f39c9c3ab4e3796eb0ffd4f5699))
+* cap badge roles and register users at first badge login ([04bd68c](https://github.com/cailloumajor/factory-backend/commit/04bd68c2ef427709db885622b7ed7328b2d3679c))
+* enable CSRF protection and switch SSO login to POST ([56aa077](https://github.com/cailloumajor/factory-backend/commit/56aa07748fad861c58b7ec0e4d26dcb4fae7d28f))
+
 ## [0.1.1](https://github.com/cailloumajor/factory-backend/compare/v0.1.0...v0.1.1) (2026-12-17)
 
 
