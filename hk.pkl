@@ -58,7 +58,11 @@ exclude = "CHANGELOG.md"
 hooks {
   ["commit-msg"] {
     steps {
-      ["cocogitto-commit-msg"] = Builtins.cocogitto_commit_msg
+      ["cocogitto-commit-msg"] = (Builtins.cocogitto_commit_msg) {
+        check = (Builtins.cocogitto_commit_msg.check) {
+          command = "cog --quiet verify --ignore-merge-commits --file {{commit_msg_file}}"
+        }
+      }
       ["denylist-commit-msg"] {
         check = "scripts/check-denylist {{commit_msg_file}}"
       }
