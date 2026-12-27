@@ -68,7 +68,8 @@
       "matchUpdateTypes": ["major", "minor", "patch"],
       "semanticCommitType": "fix",
       "minimumGroupSize": 2,
-      "groupName": "Rust"
+      "groupName": "Rust",
+      "groupSlug": "rust-toolchain"
     },
     {
       "description": "Disable patch update PRs for Cargo dependencies (in favor of lock file maintenance)",
