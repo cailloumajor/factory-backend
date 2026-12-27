@@ -6,7 +6,6 @@ on:
       - renovate/clickhouse
     paths:
       - mise.toml
-      - tests/package/compose.yaml
 
 permissions:
   contents: read
@@ -25,13 +24,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check that mise and Compose use the same series
+      - name: Read the ClickHouse series from mise.toml
         id: series
         run: |
           mise_series=$(sed -nE 's/^clickhouse = "([0-9]+\.[0-9]+)"$/\1/p' mise.toml)
-          compose_series=$(sed -nE 's/^[[:space:]]*image: clickhouse\/clickhouse-server:([0-9]+\.[0-9]+)$/\1/p' tests/package/compose.yaml)
-          if [[ -z "$mise_series" || "$mise_series" != "$compose_series" ]]; then
-            echo "::error::ClickHouse series in mise and Compose must match"
+          if [[ -z "$mise_series" ]]; then
+            echo "::error::Expected a major.minor ClickHouse series in mise.toml"
             exit 1
           fi
           echo "value=$mise_series" >> "$GITHUB_OUTPUT"

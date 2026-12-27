@@ -22,7 +22,7 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "Use ClickHouse Docker tags to update the release series in mise.toml alongside Docker Compose. The native mise manager cannot look up ClickHouse through vfox, and lock file maintenance handles patch releases.",
+      "description": "Use ClickHouse Docker tags to update the release series in mise.toml. The native mise manager cannot look up ClickHouse through vfox, and lock file maintenance handles patch releases.",
       "managerFilePatterns": ["/^mise\\.toml$/"],
       "matchStrings": [
         "(?:^|\\r?\\n)clickhouse[ \\t]*=[ \\t]*\"(?<currentValue>\\d+\\.\\d+)\""
@@ -34,13 +34,14 @@
   ],
   "packageRules": [
     {
-      "description": "Update the ClickHouse version of the integration tests (mise) and of the package tests (Docker image) together",
-      "matchManagers": ["custom.regex", "docker-compose"],
+      "description": "Keep ClickHouse in mise.toml on a major.minor release series",
+      "matchManagers": ["custom.regex"],
       "matchPackageNames": ["clickhouse/clickhouse-server"],
       "allowedVersions": "/^\\d+\\.\\d+$/",
       "minimumReleaseAge": null,
       "commitMessageTopic": "ClickHouse",
-      "groupName": "ClickHouse"
+      "separateMajorMinor": false,
+      "branchTopic": "clickhouse"
     },
     {
       "description": "Update the clickhouse crate together with its HTTP stack crates, whose versions must match the ones it uses for the custom HTTP client to implement its HttpClient trait",
@@ -49,7 +50,7 @@
       "groupName": "clickhouse crate HTTP stack"
     },
     {
-      "description": "Pin the digests of the Dockerfile images. Scoped to the dockerfile manager: the ClickHouse image of Compose and mise.toml must keep a bare X.Y tag",
+      "description": "Pin the digests of the Dockerfile images",
       "matchManagers": ["dockerfile"],
       "pinDigests": true
     },
