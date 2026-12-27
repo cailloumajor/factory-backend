@@ -66,6 +66,7 @@
       "matchManagers": ["mise", "dockerfile"],
       "matchUpdateTypes": ["major", "minor", "patch"],
       "semanticCommitType": "fix",
+      "minimumGroupSize": 2,
       "groupName": "Rust"
     },
     {
