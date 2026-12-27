@@ -55,8 +55,8 @@ jobs:
           grep -rlZ packages.microsoft.com /etc/apt/sources.list.d | xargs -0 -r sudo rm -f
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libkrb5-dev libclang-dev
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        id: setup-mise
       - name: Check commit messages
         if: github.event_name != 'schedule' && needs.pre_job.outputs.should_skip != 'true'
         env:
@@ -71,9 +71,8 @@ jobs:
           git config --local user.name 'github-actions[bot]'
           git config --local user.email '41898282+github-actions[bot]@users.noreply.github.com'
           hk run commit-msg --from-ref "$BASE_SHA" --to-ref "$HEAD_SHA"
-      - name: Ensure Rust toolchain and components are installed
-        id: rust-toolchain
-        run: mise install --force rust
+      # rust-cache reads rustc to build its key. Use the toolchain selected by mise.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Run CI task
         id: ci-task
         if: needs.pre_job.outputs.should_skip != 'true'
@@ -93,8 +92,8 @@ jobs:
         id: cargo-deny-sarif
         # Generate the report even if tests or lints fail, or if the CI task
         # is skipped on main after a successful run with identical content.
-        # In both cases cargo-deny still needs the Rust toolchain.
-        if: ${{ !cancelled() && steps.rust-toolchain.outcome == 'success' }}
+        # In both cases cargo-deny still needs the tools installed by mise.
+        if: ${{ !cancelled() && steps.setup-mise.outcome == 'success' }}
         run: |
           report="$RUNNER_TEMP/cargo-deny.sarif"
           # hk enforces the dependency policy. This step publishes its findings.
